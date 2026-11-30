@@ -33,6 +33,8 @@ import { isEnabled } from "@/utils/skills/files";
 import { createMemoryTool } from "@/agent/tools/memory";
 import { createReportTool } from "@/agent/tools/report";
 import { runDelegatedAgent } from "@/agent/runtime/delegation";
+import conf from "@/utils/conf";
+import { createGoalReview } from "@/agent/runtime/goalReview";
 import { continueGoalUntilFinished } from "@/agent/runtime/goalContinuation";
 import {
   agentAttachmentsSchema, getActiveAgentSession, getAgentStats, getParentSessionFile, getSubAgentInfo,
@@ -45,37 +47,21 @@ import { t } from "@/lib/i18n";
 import { decodeTextFile } from "@/lib/documentFormats";
 
 const goalContinuePrompt = `${goalContinueMark}
-目标还没完成。不要提问，也不要停在汇报、排队或等别人安排下一步。按已有信息自己决定，继续做这条目标里还没做完的事，包括目标写明要生成的成片。全部做完，或只剩同一处连续两次仍失败的部分，再调用 completeGoal。`;
+继续原目标。对照用户要求与当前交付物，执行下一项未完成工作。所有验收条件都有实际结果后，调用 completeGoal 提交核对。`;
 const compactionReserveTokens = 16384;
 
-function compactionTrigger(contextWindow: number) {
-  // 用到窗口的 70% 就压缩，并且不超过窗口减去预留输出。
-  return Math.min(contextWindow - compactionReserveTokens, Math.floor(contextWindow * 0.7));
+function compactionTrigger(contextWindow: number, percent: number) {
+  // 按配置比例压缩，同时保留模型输出空间。
+  return Math.min(contextWindow - compactionReserveTokens, Math.floor(contextWindow * percent / 100));
 }
 
-function compactionSettingsFor(contextWindow: number) {
-  const trigger = compactionTrigger(contextWindow);
+function compactionSettingsFor(contextWindow: number, percent: number) {
+  const trigger = compactionTrigger(contextWindow, percent);
   const keepCap = Math.floor(contextWindow * 0.1);
   // 保留量必须低于触发线，否则切点落在开头，摘要写上但原文全部保留。
   const keepRecentTokens = trigger > keepCap ? keepCap : Math.max(1, Math.floor(Math.max(trigger, 0) / 2));
-  return { enabled: true, reserveTokens: compactionReserveTokens, keepRecentTokens };
-}
-
-function createCompleteGoalTool(markDone: (summary: string) => void): ToolDefinition {
-  const parameters = z.strictObject({ summary: z.string().trim().min(1).max(2000).describe("完成了什么；没做成的部分也写明") });
-  return {
-    name: "completeGoal",
-    label: "完成目标",
-    description: "目标全部做完，或只剩同一处连续两次仍失败的部分时调用。汇报进度、放进队列、等别人安排，都不要调用。",
-    parameters: z.toJSONSchema(parameters),
-    executionMode: "sequential",
-    async execute(_id, params, signal) {
-      signal?.throwIfAborted();
-      const { summary } = parameters.parse(params);
-      markDone(summary);
-      return { content: [{ type: "text", text: "已结束这一轮目标。" }], details: { summary } };
-    },
-  };
+  // SDK 在连续工具调用期间按剩余空间触发压缩，与新一轮开始时共用触发线。
+  return { enabled: true, reserveTokens: contextWindow - trigger, keepRecentTokens };
 }
 
 type AgentOptions = {
@@ -98,13 +84,13 @@ type AgentOptions = {
   delivery?: "restart";
 };
 
-async function compactHistory(session: AgentSession, history: SessionManager, send: (event: AgentEvent) => void) {
+async function compactHistory(percent: number, session: AgentSession, history: SessionManager, send: (event: AgentEvent) => void) {
   const contextWindow = session.model?.contextWindow ?? 0;
   if (contextWindow <= 0 || session.isCompacting) return;
   const reported = session.getContextUsage()?.tokens ?? 0;
   const estimated = session.messages.reduce((total, message) => total + estimateTokens(message), 0);
-  const trigger = compactionTrigger(contextWindow);
-  if (trigger <= 0 || (reported <= trigger && estimated <= trigger)) return;
+  const trigger = compactionTrigger(contextWindow, percent);
+  if (trigger <= 0 || (reported < trigger && estimated < trigger)) return;
   try {
     const result = await session.compact();
     const tokens = result.estimatedTokensAfter ?? estimated;
@@ -264,13 +250,14 @@ export async function run(
     const toolInputs = new Map<string, unknown>();
     const pendingGenerations = new Set<string>();
     const roundResults = new Set<string>();
-    let goalDone = false;
-    if (goal && !child) tools.push(createCompleteGoalTool(() => { goalDone = true; }));
+    const review = createGoalReview(pendingGenerations);
+    if (goal && !child) tools.push(...review.tools);
+    const percent = z.number().int().min(1).max(100).default(80).parse(conf.get("settings", {}).compactionPercent);
     const canvasInstructions = canvasMediaRoutingInstructions(Boolean(canvas), directChatAllowed);
     const childInstructions = child
       ? `## 子 Agent 职责\n你正在执行委派任务：${JSON.stringify({ name: child.name, task: child.task })}。遵守当前工作区规则与授权，用户可以进入此子会话补充要求。通过 report 向父 Agent 汇报重要进展和最终结论。${goal ? "当前是目标模式的子任务：不要提问，按已有信息自己决定并做完。" : ""}`
       : "";
-    const resources = await createAgentResources(cwd, tools, SettingsManager.inMemory({ compaction: compactionSettingsFor(runtime.getModel(providerId, modelId)?.contextWindow ?? 0) }), [childInstructions, canvasInstructions].filter(Boolean).join("\n\n"), goal && !child);
+    const resources = await createAgentResources(cwd, tools, SettingsManager.inMemory({ compaction: compactionSettingsFor(runtime.getModel(providerId, modelId)?.contextWindow ?? 0, percent) }), [childInstructions, canvasInstructions].filter(Boolean).join("\n\n"), goal && !child);
     const resendEntry = resendFrom ? history.getBranch().find((item) => item.id === resendFrom) : undefined;
     if (resendFrom && (resendEntry?.type !== "message" || resendEntry.message.role !== "user")) {
       throw Object.assign(new Error("重发消息不在当前对话中，请重新打开对话"), { status: 400 });
@@ -297,7 +284,7 @@ export async function run(
     configureAgentRequests(session, undefined, thinkingLevel);
     active.session = session;
     async function promptSession(text: string, expandPromptTemplates = true) {
-      await compactHistory(session, history, send);
+      await compactHistory(percent, session, history, send);
       await session.prompt(text, { expandPromptTemplates });
     }
 
@@ -470,8 +457,9 @@ export async function run(
             if (!event.isError) {
               const args = toolInputs.get(event.toolCallId) as { name?: string } | undefined;
               const details = event.result.details;
-              if (event.toolName === "nodeTools" && args?.name === "node:getPersistentGenerationStatus"
-                && typeof details?.generationId === "string" && details.live === true) {
+              if (event.toolName === "nodeTools" && typeof details?.generationId === "string"
+                && ((args?.name === "node:getPersistentGenerationStatus" && details.live === true)
+                  || (args?.name === "node:generateVideo" && details.status === "requested"))) {
                 pendingGenerations.add(details.generationId);
               }
               // 进度工具中的时间戳与耗时不代表任务取得了进展。
@@ -558,7 +546,7 @@ export async function run(
         let lastResults = new Set(roundResults);
         let stalledRounds = 0;
         await continueGoalUntilFinished({
-          isComplete: () => goalDone,
+          isComplete: review.isComplete,
           isStopped: () => Boolean(signal?.aborted || modelError || compactionError),
           continueOnce: async () => {
             signal?.throwIfAborted();
@@ -567,12 +555,13 @@ export async function run(
             }
             pendingGenerations.clear();
             roundResults.clear();
-            await promptSession(goalContinuePrompt, false);
+            const reviewPrompt = review.beginReview(prompt);
+            await promptSession(reviewPrompt ?? goalContinuePrompt, false);
             // 连续两轮只有汇报或相同工具结果时，交回控制，避免无限消耗。
             const progressed = [...roundResults].some(result => !lastResults.has(result));
             stalledRounds = progressed ? 0 : stalledRounds + 1;
             lastResults = new Set(roundResults);
-            if (stalledRounds >= 2 && !pendingGenerations.size && !goalDone && !signal?.aborted && !modelError && !compactionError) {
+            if (stalledRounds >= 2 && !pendingGenerations.size && !review.isComplete() && !signal?.aborted && !modelError && !compactionError) {
               throw new Error("目标尚未完成：连续两轮没有新的成功工具结果，已停止自动续跑。");
             }
           },

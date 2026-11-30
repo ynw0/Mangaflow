@@ -1,5 +1,10 @@
 <template>
   <div class="personalization">
+    <section class="settingSection">
+      <label for="compactionPercent">上下文自动压缩阈值（%）</label>
+      <el-input-number id="compactionPercent" :modelValue="Number(settings.compactionPercent ?? 80)"
+        :min="1" :max="100" :precision="0" :disabled="savingThreshold" @change="setThreshold" />
+    </section>
     <section class="settingSection" aria-labelledby="instructionsTitle">
       <div class="settingInfo">
         <h3 id="instructionsTitle">MangaFlow 说明</h3>
@@ -254,6 +259,19 @@ async function saveDocument(document: DocumentState, name: "agents" | "memory") 
     ElMessage.error(getDocumentError(document));
   } finally {
     document.saving = false;
+  }
+}
+
+const savingThreshold = ref(false);
+async function setThreshold(value: number | undefined) {
+  if (!Number.isInteger(value) || savingThreshold.value) return;
+  savingThreshold.value = true;
+  try {
+    await saveSettings(() => ({ compactionPercent: value }));
+  } catch (error) {
+    ElMessage.error(errorMessage(error));
+  } finally {
+    savingThreshold.value = false;
   }
 }
 

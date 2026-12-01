@@ -224,6 +224,7 @@ export interface GeneratedMedia {
 
 /** 成片质检入参。模型与档位由设置决定，调用方只提供工作区视频。 */
 export interface QcVideoRequest {
+  contractRevision?: QcContractRevision;
   videoPath: string;
   checklist?: string;
   qcOverride?: NodeQcOverride | null;
@@ -262,7 +263,7 @@ export type VideoQcRectificationPlan = {
   actions: {
     issueIds: string[];
     rootCauseHypothesis: string;
-    category: "reference" | "prompt" | "workflow" | "sampling" | "camera" | "audio" | "verification" | "other";
+    category: "reference" | "prompt" | "workflow" | "sampling" | "camera" | "audio" | "verification" | "contract" | "other";
     change: string;
     acceptance: string;
   }[];
@@ -279,6 +280,8 @@ export const videoQcContractSchema = z.object({
   lockedDialogue: z.array(z.string().max(6000)).max(256).optional(),
 });
 export type VideoQcContract = z.infer<typeof videoQcContractSchema>;
+
+export type QcContractRevision = { contract: VideoQcContract; reason: string };
 
 export type QcRequirement = { id: string; source: string; text: string; domain?: "video" | "audio" };
 
@@ -324,6 +327,7 @@ export type VideoExecution = {
 
 export type VideoQcPolicyInfo = { qcMethod: "agentFrames" | "model" | "agentFramesAndModel"; qcLevel: "video" | "videoAudio" | "none"; qcTrigger?: "auto" | "manual"; videoQcModelId: string; audioQcModelId: string; gemmaQcHost: string; gemmaTargetId?: string; contractVersion: number };
 export type VideoQcReport = VideoQcState & {
+  contractRevision?: QcContractRevision;
   sourceVideoPath?: string;
   qcPolicy?: VideoQcPolicyInfo;
   requestedQcPolicy?: VideoQcPolicyInfo;

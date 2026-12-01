@@ -13,7 +13,8 @@ import { assertGemmaModelEnabled, gemmaWorkflowId, gemmaTargetId, isGemmaQcId } 
 import { fail, isWorkflowEnabled, readProduction, type ProductionConfig } from "@/utils/production/config";
 import { resolveWorkspacePath, writeWorkspaceFile, lockWorkspaceFiles } from "@/utils/workspace/files";
 import { requirementsForQc, summarizeQc } from "@/utils/production/qcResult";
-import type { AgentVideoQcEvidence, MediaGenerationRequest, QcRequirement, QcVideoResult } from "@toonflow/tools-scaffold/runtime";
+import type { QcSource } from "@/utils/production/qcRequirements";
+import type { AgentVideoQcEvidence, QcRequirement, QcVideoResult } from "@toonflow/tools-scaffold/runtime";
 
 type ModelInputs = { image: boolean; video: boolean; audio: boolean };
 type ContentPart =
@@ -358,11 +359,11 @@ async function visualParts(absoluteVideo: string, inputs: ModelInputs, frames: s
   return [{ type: "video_url", video_url: { url: `data:${videoMime(absoluteVideo)};base64,${bytes.toString("base64")}` } }];
 }
 
-function gemmaViewerPrompt(generation: MediaGenerationRequest | undefined, requirements: QcRequirement[], hearAudio: boolean, hasAudio: boolean) {
+function gemmaViewerPrompt(generation: QcSource | undefined, requirements: QcRequirement[], hearAudio: boolean, hasAudio: boolean) {
   const lines = [
     "你是在看这条成片的观众。用平常话说你实际看到和听到的内容。怎么组织都可以，不要写成指定字段或 JSON。",
     "写下这些：画面和声音是否正常；观感是否自然，有没有发僵或 AI 感；画面是否正确；动作和表情哪里不对；有没有明显毛病；哪里看了不舒服。",
-    "再对照下面的剧本和生成提示词：成片和它们差在哪里；台词有没有说完；说出来的话有没有说错。听不清或看不见就直接写听不清、看不见，不要编。",
+    "对照本次验收要求，说明观众能否看懂剧情，台词是否完整、准确。生成提示词记录当时的拍法；演法有差异时，说清它是否影响明确要求、剧情或观感。听不清或看不见就直接写听不清、看不见，不要编。",
   ];
   if (requirements.length) lines.push("剧本和已确认的内容：", requirements.map(item => `${item.id} ${item.text}`).join("\n"));
   const prompt = generation?.prompt?.trim();
@@ -374,7 +375,7 @@ function gemmaViewerPrompt(generation: MediaGenerationRequest | undefined, requi
   return lines.join("\n\n");
 }
 
-function viewerAsk(generation: MediaGenerationRequest | undefined, requirements: QcRequirement[], hearAudio: boolean, hasAudio: boolean, checklist?: string) {
+function viewerAsk(generation: QcSource | undefined, requirements: QcRequirement[], hearAudio: boolean, hasAudio: boolean, checklist?: string) {
   return [
     gemmaViewerPrompt(generation, requirements, hearAudio, hasAudio),
     checklist?.trim() ? `本镜还要留意：\n${checklist.trim()}` : "",
@@ -392,7 +393,7 @@ export async function runProductionQc(input: {
   videoPath: string;
   checklist?: string;
   production?: ProductionConfig;
-  generation?: MediaGenerationRequest;
+  generation?: QcSource;
   requirements?: QcRequirement[];
   onRawOutput?: (text: string) => void;
   evidence?: Awaited<ReturnType<typeof extractEvidence>>;

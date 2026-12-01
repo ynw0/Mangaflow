@@ -34,6 +34,8 @@ export const qcOverrideSchema = z.discriminatedUnion("mode", [
   }),
 ]);
 export const qcVideoSchema = z.strictObject({
+  contractRevision: z.strictObject({ contract: videoQcContractSchema, reason: z.string().trim().min(1).max(2000) }).optional()
+    .describe("原片复检所用的完整修订合同及修订依据。省略时沿用此片上次采用的合同。"),
   videoPath: relativePath,
   checklist: z.string().max(8000).optional(),
   qcOverride: qcOverrideSchema.nullable().optional(),
@@ -48,7 +50,7 @@ export const qcRectificationPlanSchema = z.strictObject({
   actions: z.array(z.strictObject({
     issueIds: z.array(z.string().trim().min(1).max(200)).min(1).max(128),
     rootCauseHypothesis: z.string().trim().min(5).max(1000),
-    category: z.enum(["reference", "prompt", "workflow", "sampling", "camera", "audio", "verification", "other"]),
+    category: z.enum(["reference", "prompt", "workflow", "sampling", "camera", "audio", "verification", "contract", "other"]),
     change: z.string().trim().min(5).max(2000),
     acceptance: z.string().trim().min(5).max(1200),
   })).min(1).max(32),

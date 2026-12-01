@@ -33,7 +33,7 @@ const plugin: ToolPlugin = {
     const qcTool: ToolDefinition = {
       name: "qcVideo",
       label: "成片质检",
-      description: "按设置发起成片验收。主 Agent 抽帧模式会返回 awaitingAgent，随后必须调用 getVideoQcFrames 查看实际画面，再用 submitVideoQc 逐项提交验收结论。专用 QC 模式返回质检模型的结论；组合模式还需要主 Agent 查看抽取的画面。checklist 用于补充验收要求，不能代替已经审核的合同。",
+      description: "按设置发起成片验收。主 Agent 抽帧模式会返回 awaitingAgent，随后必须调用 getVideoQcFrames 查看实际画面，再用 submitVideoQc 逐项提交验收结论。专用 QC 模式返回质检模型的结论；组合模式还需要主 Agent 查看抽取的画面。checklist 补充验收要点。若分镜和节点合同已经纠正，使用 contractRevision 提交完整合同和修订依据，对同一成片重新验收。",
       promptSnippet: "成片验收遵守设置里的方式、范围和触发条件；awaitingAgent 表示尚未验收完成。",
       parameters: z.toJSONSchema(qcVideoSchema, { io: "input", target: "draft-07" }),
       executionMode: "sequential",
@@ -82,7 +82,7 @@ const plugin: ToolPlugin = {
       name: "saveVideoQcRectificationPlan",
       label: "主 Agent 保存成片整改方案",
       description: "读取 getVideoQcStatus 的 issues 与 qcRevision 后，针对每项未通过或尚未验证的问题，提出可能的根本原因，说明需要调整的素材、提示词、工作流、采样参数或镜头，以及能够实际核验的验收标准。必须覆盖所有 issueIds。优先改变导致相同失败的参考或控制手段，不得只反复堆叠提示词。未确认的根因必须标记为假设。此工具只保存整改计划，不会授予重新生成的权限，也不会启动新的生成任务。",
-      promptSnippet: "质检未通过时，先整理具体问题并提交结构化整改方案。如果同类问题反复出现，应调整解决策略，而不是反复改写提示词。保存方案不代表已经获得重新生成的授权。",
+      promptSnippet: "有结构化 issues 时，先核对问题及合同依据，再提交整改方案。只有观看原文时按 notes 核实，合同已纠正时用 qcVideo 复检原片。如果同类问题反复出现，应调整解决策略，而不是反复改写提示词。保存方案不代表已经获得重新生成的授权。",
       parameters: z.toJSONSchema(qcRectificationPlanSchema, { io: "input", target: "draft-07" }),
       executionMode: "sequential",
       async execute(_id, params, signal) {

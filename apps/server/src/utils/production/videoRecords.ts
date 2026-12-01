@@ -4,7 +4,7 @@ import { extname, dirname, join, relative } from "node:path";
 import type { GeneratedMedia, MediaGenerationRequest, QcVideoResult, VideoExecution, VideoQcReport, VideoQcState } from "@toonflow/tools-scaffold/runtime";
 import conf from "@/utils/conf";
 import { assertQcCallAllowed, captureQcPolicy, productionForQc, type QcPolicySnapshot } from "@/utils/production/qcPolicy";
-import type { NodeQcOverride } from "@toonflow/tools-scaffold/runtime";
+import type { NodeQcOverride, QcContractRevision } from "@toonflow/tools-scaffold/runtime";
 import { releaseQcFrames, prepareAgentVideoQc, runProductionQc } from "@/utils/production/qc";
 import { parseQcPayload, summarizeQc, validateRectificationCoverage } from "@/utils/production/qcResult";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
@@ -22,19 +22,20 @@ type VideoRecord = {
   generation?: { request: MediaGenerationRequest; execution?: VideoExecution };
   qc: VideoQcState;
   checklist?: string;
+  contractRevision?: QcContractRevision;
   rawQc?: string[];
   requirements?: QcRequirement[];
   qcPolicy?: QcPolicySnapshot;
   requestedQcPolicy?: QcPolicySnapshot;
   qcAttemptId?: string;
   /** 显式重新质检时保留原完成结论与原始证据；不在默认状态接口中返回大段历史。 */
-  qcHistory?: { archivedAt: string; policy?: QcPolicySnapshot; attemptId?: string; result: QcVideoResult; checklist?: string; rawQc?: string[]; rectificationPlan?: VideoQcRectificationPlan }[];
+  qcHistory?: { archivedAt: string; policy?: QcPolicySnapshot; attemptId?: string; contractRevision?: QcContractRevision; result: QcVideoResult; checklist?: string; rawQc?: string[]; rectificationPlan?: VideoQcRectificationPlan }[];
   agentResult?: QcVideoResult;
   agentDeliveredRevision?: string;
   rectificationPlan?: VideoQcRectificationPlan;
 };
 
-const active = new Map<string, { checklist?: string; policy: QcPolicySnapshot; running: boolean; promise: Promise<VideoQcActionResult> }>();
+const active = new Map<string, { contractRevision?: QcContractRevision; checklist?: string; policy: QcPolicySnapshot; running: boolean; promise: Promise<VideoQcActionResult> }>();
 const submissions = new Set<string>();
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -164,11 +165,11 @@ export async function recordVideoOutputs(directory: string, assets: GeneratedMed
   }
 }
 
-function scheduleQc(video: VideoIdentity, checklist: string | undefined, policy: QcPolicySnapshot, signal?: AbortSignal) {
+function scheduleQc(video: VideoIdentity, checklist: string | undefined, policy: QcPolicySnapshot, signal?: AbortSignal, contractRevision?: QcContractRevision) {
   if (submissions.has(video.recordPath)) throw Object.assign(new Error("主 Agent 正在提交此成片质检结论"), { status: 409 });
   const existing = active.get(video.recordPath);
   if (existing) {
-    if ((checklist !== undefined && checklist !== existing.checklist) || JSON.stringify(policy) !== JSON.stringify(existing.policy)) {
+    if (JSON.stringify(contractRevision) !== JSON.stringify(existing.contractRevision) || (checklist !== undefined && checklist !== existing.checklist) || JSON.stringify(policy) !== JSON.stringify(existing.policy)) {
       throw Object.assign(new Error("此成片正在质检，请完成后再使用新的验收要点"), { status: 409 });
     }
     return existing.promise;
@@ -178,8 +179,8 @@ function scheduleQc(video: VideoIdentity, checklist: string | undefined, policy:
     if (current.recordPath !== video.recordPath) throw new Error("成片在等待质检期间已变化");
     const saved = await loadRecord(video) ?? newRecord(video, { status: "notRequested" });
     const rawQc: string[] = [];
-    const history = saved.qc.status === "completed" ? [...(saved.qcHistory ?? []), { archivedAt: new Date().toISOString(), policy: saved.qcPolicy, attemptId: saved.qcAttemptId, result: saved.qc.result, checklist: saved.checklist, rawQc: saved.rawQc, rectificationPlan: saved.rectificationPlan }] : saved.qcHistory;
-    const record = { ...saved, qcHistory: history, qcAttemptId: crypto.randomUUID(), agentResult: undefined, agentDeliveredRevision: undefined, rectificationPlan: undefined, checklist, rawQc, qcPolicy: policy };
+    const history = saved.qc.status === "completed" ? [...(saved.qcHistory ?? []), { archivedAt: new Date().toISOString(), policy: saved.qcPolicy, attemptId: saved.qcAttemptId, contractRevision: saved.contractRevision, result: saved.qc.result, checklist: saved.checklist, rawQc: saved.rawQc, rectificationPlan: saved.rectificationPlan }] : saved.qcHistory;
+    const record = { ...saved, contractRevision: contractRevision ?? saved.contractRevision, qcHistory: history, qcAttemptId: crypto.randomUUID(), agentResult: undefined, agentDeliveredRevision: undefined, rectificationPlan: undefined, checklist, rawQc, qcPolicy: policy };
     await saveRecord(video, { ...record, qc: { status: "running" } });
     if (saved.qc.status === "awaitingAgent") await releaseQcFrames(video.directory, saved.qc.agent);
     let captured: Awaited<ReturnType<typeof prepareAgentVideoQc>> | undefined;
@@ -188,7 +189,9 @@ function scheduleQc(video: VideoIdentity, checklist: string | undefined, policy:
     try {
       signal?.throwIfAborted();
       const production = productionForQc(policy);
-      const requirements = await readQcRequirements(video.directory, saved.generation?.request);
+      // 复检只替换本次验收依据，原生成请求继续记录当时使用的合同和拍法。
+      const source = record.contractRevision ? { qcContract: record.contractRevision.contract } : saved.generation?.request;
+      const requirements = await readQcRequirements(video.directory, source);
       record.requirements = requirements;
       captured = production.qcMethod !== "model" && production.qcLevel !== "none"
         ? await prepareAgentVideoQc(video.directory, video.videoPath, requirements, production.qcLevel === "videoAudio",
@@ -205,7 +208,7 @@ function scheduleQc(video: VideoIdentity, checklist: string | undefined, policy:
           videoPath: video.videoPath,
           checklist,
           production,
-          generation: saved.generation?.request,
+          generation: source,
           requirements,
           evidence: captured?.raw,
           onRawOutput: text => rawQc.push(text),
@@ -234,7 +237,7 @@ function scheduleQc(video: VideoIdentity, checklist: string | undefined, policy:
       throw error;
     }
   }).finally(() => active.delete(video.recordPath));
-  active.set(video.recordPath, { checklist, policy, running: false, promise: job });
+  active.set(video.recordPath, { contractRevision, checklist, policy, running: false, promise: job });
   // 共享质检资源按队列执行，单条失败不阻断后续成片。
   queue = job.catch(() => undefined);
   return job;
@@ -259,7 +262,7 @@ export async function resumePendingAutomaticQc() {
       if (!current || !["queued", "running"].includes(current.qc.status) || active.has(video.recordPath)) continue;
       const policy = current.qcPolicy ?? current.requestedQcPolicy;
       if (policy?.contractVersion !== 4 || policy.qcTrigger !== "auto" || policy.qcLevel === "none") continue;
-      void scheduleQc(video, current.checklist, policy).catch(error =>
+      void scheduleQc(video, current.checklist, policy, undefined, current.contractRevision).catch(error =>
         console.error("重启后自动质检失败", video.videoPath, error));
       scheduled++;
     } catch (error) {
@@ -285,7 +288,7 @@ export async function getVideoQcStatus(directory: string, videoPath: string): Pr
     providerId: generation.request.providerId, modelId: generation.request.modelId,
     duration: generation.request.duration, ratio: generation.request.ratio, execution: generation.execution,
   } : undefined;
-  const policyInfo = { sourceVideoPath: record?.sourceVideoPath, qcPolicy: task?.policy ?? record?.qcPolicy, requestedQcPolicy: record?.requestedQcPolicy };
+  const policyInfo = { contractRevision: task?.contractRevision ?? record?.contractRevision, sourceVideoPath: record?.sourceVideoPath, qcPolicy: task?.policy ?? record?.qcPolicy, requestedQcPolicy: record?.requestedQcPolicy };
   if (task && !task.running) return { status: "queued", generation: parameters, ...policyInfo };
   if (!task && (state.status === "queued" || state.status === "running")) return { status: "interrupted", generation: parameters, ...policyInfo };
   const revision = state.status === "completed" ? qcRevision(video, state.result, record) : undefined;
@@ -314,18 +317,19 @@ async function waitForQc(job: Promise<VideoQcActionResult>, signal?: AbortSignal
   finally { signal.removeEventListener("abort", abort); }
 }
 
-export async function checkRecordedVideo(directory: string, videoPath: string, checklist?: string, signal?: AbortSignal, override?: NodeQcOverride | null, modelCallAllowed?: boolean) {
+export async function checkRecordedVideo(directory: string, videoPath: string, checklist?: string, signal?: AbortSignal, override?: NodeQcOverride | null, modelCallAllowed?: boolean, contractRevision?: QcContractRevision) {
   const video = await videoIdentity(directory, videoPath);
   signal?.throwIfAborted();
   const saved = await loadRecord(video);
   const normalized = checklist?.trim() || undefined;
   const policy = override !== undefined ? captureQcPolicy(override ?? undefined) : saved?.qcPolicy?.contractVersion === 4 ? saved.qcPolicy : saved?.requestedQcPolicy?.contractVersion === 4 ? saved.requestedQcPolicy : captureQcPolicy();
-  if (saved?.qc.status === "awaitingAgent" && normalized === undefined && !active.has(video.recordPath)
+  const sameContract = !contractRevision || JSON.stringify(contractRevision) === JSON.stringify(saved?.contractRevision);
+  if (sameContract && saved?.qc.status === "awaitingAgent" && normalized === undefined && !active.has(video.recordPath)
     && JSON.stringify(saved.qcPolicy) === JSON.stringify(policy)) return saved.qc;
-  if (saved?.qc.status === "completed" && normalized === undefined && !active.has(video.recordPath)
+  if (sameContract && saved?.qc.status === "completed" && normalized === undefined && !active.has(video.recordPath)
     && JSON.stringify(saved.qcPolicy) === JSON.stringify(policy)) return saved.qc.result;
   assertQcCallAllowed(policy, modelCallAllowed, false);
-  return waitForQc(scheduleQc(video, normalized, policy, signal), signal);
+  return waitForQc(scheduleQc(video, normalized, policy, signal, contractRevision ?? saved?.contractRevision), signal);
 }
 
 export async function getAgentVideoQcEvidence(directory: string, videoPath: string) {

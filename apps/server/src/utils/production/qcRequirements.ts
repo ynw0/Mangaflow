@@ -1,7 +1,7 @@
 import { videoQcContractSchema, type MediaGenerationRequest, type QcRequirement } from "@toonflow/tools-scaffold/runtime";
 import { readDialogueBlocks } from "@/agent/videoPrompt/dialogue";
 
-const shotSchema = videoQcContractSchema;
+export type QcSource = Partial<Pick<MediaGenerationRequest, "prompt" | "generateAudio" | "qcContract">>;
 
 // 提示词检查与成片质检共用节点上已确认的镜头合同。
 export function getShotRequirements(shot: { story: string; mustHave: string[]; mustNotHave: string[]; continuityIn: string; continuityOut: string }): QcRequirement[] {
@@ -17,10 +17,10 @@ export function getShotRequirements(shot: { story: string; mustHave: string[]; m
   ];
 }
 
-export async function readQcRequirements(_directory: string, request?: MediaGenerationRequest): Promise<QcRequirement[]> {
+export async function readQcRequirements(_directory: string, request?: QcSource): Promise<QcRequirement[]> {
   if (!request) return [];
-  const shot = request.qcContract && shotSchema.parse(request.qcContract);
-  const promptLines = readDialogueBlocks(request.prompt).map(block => block[1]!.replace(/^\s*\[[^\]]+\]\s*/, "").trim());
+  const shot = request.qcContract && videoQcContractSchema.parse(request.qcContract);
+  const promptLines = readDialogueBlocks(request.prompt ?? "").map(block => block[1]!.replace(/^\s*\[[^\]]+\]\s*/, "").trim());
   const lines = shot?.lockedDialogue ?? (request.generateAudio === false ? [] : promptLines);
   const dialogue = lines.map((text, index): QcRequirement => ({
     id: `dialogue.${index}`,
@@ -28,6 +28,6 @@ export async function readQcRequirements(_directory: string, request?: MediaGene
     domain: "audio",
     text: `核对说话人、原话及其完整性。原台词：${text}。`,
   }));
-  const visual: QcRequirement[] = shot ? getShotRequirements(shot) : request.prompt.trim() ? [{ id: "prompt.visual", source: "prompt", domain: "video", text: "仅核对以下实际生成提示词中的可见事实、动作、构图与连续性：\n" + request.prompt }] : [];
+  const visual: QcRequirement[] = shot ? getShotRequirements(shot) : request.prompt?.trim() ? [{ id: "prompt.visual", source: "prompt", domain: "video", text: "根据以下提示词理解镜头意图。判断实际演法能否交代事件、关系和连续性；指出偏差时说明它影响了哪项明确要求、剧情理解或观感。允许同样成立的其他拍法：\n" + request.prompt }] : [];
   return [...visual, ...dialogue];
 }

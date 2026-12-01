@@ -19,7 +19,7 @@
           :disabled="!outputUrl || rendering || downloading"
           @downloadstate="downloading = $event.detail"
           @click.stop>下载视频</el-button>
-        <el-button size="small" :icon="IconFolder" :loading="revealing" :disabled="rendering || revealing" title="在本机文件管理器中定位成片（远程访问请下载）" @click.stop="revealOutput">打开文件位置</el-button>
+        <revealFileButton size="small" :path="output.url" :getWorkspace="files.getWorkspaceFiles" :disabled="rendering">打开文件位置</revealFileButton>
       </div>
       <div v-if="rendering" class="renderProgress" role="status">正在导出 {{ progress }}%<el-progress :percentage="progress" :showText="false" /></div>
       <p v-else-if="renderError" class="error" role="alert">{{ renderError }}</p>
@@ -81,8 +81,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { ElButton, ElDialog, ElInputNumber, ElOption, ElProgress, ElSelect } from "element-plus";
-import { IconScissors, IconDownload, IconFolder } from "@tabler/icons-vue";
+import { IconScissors, IconDownload } from "@tabler/icons-vue";
 import { nodeSkeleton, type NodeHandle } from "@toonflow/nodes-scaffold/runtime";
+import revealFileButton from "@toonflow/node-shared/revealFileButton";
 import { showNodeError } from "@toonflow/node-shared/showNodeError";
 import { aspectSchema, maxClips, type Clip } from "./timeline";
 import { useVideoTimeline } from "./useVideoTimeline";
@@ -119,19 +120,6 @@ const outputUrl = computed(() => {
 });
 const outputName = computed(() => output.value?.url.split(/[\\/]/).at(-1) || "video.mp4");
 const downloading = ref(false);
-const revealing = ref(false);
-async function revealOutput() {
-  const path = output.value?.url;
-  if (!path || rendering.value || revealing.value) return;
-  revealing.value = true;
-  try {
-    const workspace = files.getWorkspaceFiles();
-    if (!workspace.reveal) throw new Error("当前宿主不支持定位文件，请下载视频后查看。");
-    await workspace.reveal(path);
-  } catch (error) { showNodeError(error, "打开文件位置失败"); }
-  finally { revealing.value = false; }
-}
-
 watch(() => [selected.value?.id, selected.value?.path, selected.value?.start, selected.value?.end], () => {
   start.value = selected.value?.start;
   end.value = selected.value?.end;

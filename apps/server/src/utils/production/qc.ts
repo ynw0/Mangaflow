@@ -426,7 +426,12 @@ export async function runProductionQc(input: {
       const usedId = (videoVariant ? videoModelId : audioModelId).trim();
       const modelFile = assertGemmaModelEnabled(production, usedId);
       if (gemmaTargetId(readProduction()) !== gemmaTargetId(production)) fail("质检实例已变化，请重新发起质检。");
-      const asked = viewerAsk(input.generation, input.requirements ?? [], hearAudio, technical.hasAudio, input.checklist);
+      let asked = viewerAsk(input.generation, input.requirements ?? [], hearAudio, technical.hasAudio, input.checklist);
+      // 仅在 Gemma 实际接收音轨时要求完整听述。
+      if (hearAudio && technical.hasAudio) {
+        asked += "\n\n按播放顺序完整复述你实际听到的内容。对白和旁白尽量逐句照录原话，换人时分开写；听不清的片段标为「听不清」。说清对白前后和说话时还能听到哪些音乐、环境声或动作声，哪里有停顿或静默。先写实听内容，再和剧本核对，不用剧本补全漏听的词。";
+        asked += "\n\n再用平常话描述整体听感，并举出具体片段。人声是否清楚，语气和停顿听起来自不自然？配乐或音效有没有盖住哪句台词？如果听到了断音、杂音或失真，说清它出现在哪一处、听起来是什么样。";
+      }
       // 固定本次质检选定的运行位置，生成和质检各自选择 ComfyUI。
       const baseUrl = await resolveComfyBaseUrl(input.signal, production.gemmaQcHost, true, production);
       const { text, maxOutputTokens } = await runGemmaQc(baseUrl, localVideo, asked, modelFile, production, hearAudio, input.signal);

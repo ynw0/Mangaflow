@@ -4,7 +4,7 @@ import { extname, dirname, join, relative } from "node:path";
 import type { GeneratedMedia, MediaGenerationRequest, QcVideoResult, VideoExecution, VideoQcReport, VideoQcState } from "@toonflow/tools-scaffold/runtime";
 import conf from "@/utils/conf";
 import { assertQcCallAllowed, captureQcPolicy, productionForQc, type QcPolicySnapshot } from "@/utils/production/qcPolicy";
-import type { NodeQcOverride, QcContractRevision } from "@toonflow/tools-scaffold/runtime";
+import type { NodeQcOverride, QcContractRevision, VideoAdoption } from "@toonflow/tools-scaffold/runtime";
 import { releaseQcFrames, prepareAgentVideoQc, runProductionQc } from "@/utils/production/qc";
 import { parseQcPayload, summarizeQc, validateRectificationCoverage } from "@/utils/production/qcResult";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
@@ -16,6 +16,8 @@ type VideoRecord = {
   workspaceDirectory?: string; // 新版记录持久化工作区，供服务重启后重新入队 QC
   videoPath: string;
   sourceVideoPath?: string;
+  adoption?: VideoAdoption;
+  archivedPath?: string;
   size: number;
   mtimeMs: number;
   createdAt: string;
@@ -88,6 +90,17 @@ async function loadRecord(video: VideoIdentity) {
   });
   if (!text) return;
   const record = JSON.parse(text) as VideoRecord;
+  // 已保存的观看原文沿用当前展示语义；旧组合结论若只核对了画面，仍需核对报告。
+  if (record.qc.status === "completed") {
+    const result = record.qc.result;
+    if (record.qcPolicy?.qcMethod === "model" && result.status === "unverified" && result.notes && !result.checks.length) {
+      result.status = "reported";
+    }
+    if (record.qcPolicy?.qcMethod === "agentFramesAndModel" && result.status === "ok" && result.notes
+      && !result.checks.some(check => check.requirementId === "viewerReport")) {
+      Object.assign(result, summarizeQc([...result.checks, { domain: "general", result: "unverified", evidence: "此前只核验了画面，需结合观看报告复检原片。" }]));
+    }
+  }
   return record;
 }
 
@@ -101,31 +114,47 @@ async function saveRecord(video: VideoIdentity, record: VideoRecord, exclusive =
 }
 
 // 独占归档已通过质检的视频，同时保存当时的生成参数和验收结论。
-export async function archiveAcceptedVideo(cwd: string, path: string, target: string) {
+export async function archiveAcceptedVideo(cwd: string, path: string, target: string, adoption?: VideoAdoption) {
   const directory = await realpath(cwd);
   const source = await resolveWorkspacePath(directory, path);
   const destination = await resolveWorkspacePath(directory, target);
   if (extname(path).toLowerCase() !== extname(target).toLowerCase()) throw new Error("归档必须保留视频扩展名");
   const release = lockWorkspaceFiles([source.path, destination.path]);
+  let reserved: string | undefined;
   try {
     const video = await videoIdentity(directory, path);
+    if (active.has(video.recordPath) || submissions.has(video.recordPath)) throw new Error("成片质检记录正在更新，请稍后归档");
+    submissions.add(video.recordPath);
+    reserved = video.recordPath;
     const record = await loadRecord(video);
-    if (record?.qc.status !== "completed" || record.qc.result.status !== "ok" || active.has(video.recordPath)) {
-      throw new Error("仅可归档已完成质检并通过的视频");
+    if (record?.qc.status !== "completed") throw new Error("成片质检尚未完成");
+    const result = record.qc.result;
+    if (adoption && adoption.qcRevision !== qcRevision(video, result, record)) throw new Error("质检版本已变化，请重新读取观看报告");
+    if (result.status !== "ok") {
+      const viewerReport = record.qcPolicy?.qcMethod === "model" && result.status === "reported"
+        && result.checks.length === 0 && result.notes?.trim();
+      if (!viewerReport) throw new Error("当前质检结果不满足归档条件");
+      if (!adoption?.reason.trim()) throw new Error("请对照观看报告与合同确认采用，并提交采用理由");
     }
     await copyFile(source.path, destination.path, constants.COPYFILE_EXCL);
+    let createdRecordPath: string | undefined;
     try {
       const archived = await videoIdentity(directory, target);
       if (archived.digest !== video.digest || (await videoIdentity(directory, path)).recordPath !== video.recordPath) {
         throw new Error("归档期间源文件发生变化");
       }
-      await saveRecord(archived, { ...record, sourceVideoPath: record.sourceVideoPath ?? video.videoPath, videoPath: archived.videoPath, size: archived.size, mtimeMs: archived.mtimeMs }, true);
+      await saveRecord(archived, { ...record, adoption, archivedPath: archived.videoPath, sourceVideoPath: record.sourceVideoPath ?? video.videoPath, videoPath: archived.videoPath, size: archived.size, mtimeMs: archived.mtimeMs }, true);
+      createdRecordPath = archived.recordPath;
+      // 副本及其 QC 记录落盘后才在原片标记采用。
+      await saveRecord(video, { ...record, adoption, archivedPath: archived.videoPath });
       return archived.videoPath;
     } catch (error) {
+      if (createdRecordPath) await unlink(createdRecordPath);
       await unlink(destination.path);
       throw error;
     }
   } finally {
+    if (reserved) submissions.delete(reserved);
     release();
   }
 }
@@ -180,7 +209,7 @@ function scheduleQc(video: VideoIdentity, checklist: string | undefined, policy:
     const saved = await loadRecord(video) ?? newRecord(video, { status: "notRequested" });
     const rawQc: string[] = [];
     const history = saved.qc.status === "completed" ? [...(saved.qcHistory ?? []), { archivedAt: new Date().toISOString(), policy: saved.qcPolicy, attemptId: saved.qcAttemptId, contractRevision: saved.contractRevision, result: saved.qc.result, checklist: saved.checklist, rawQc: saved.rawQc, rectificationPlan: saved.rectificationPlan }] : saved.qcHistory;
-    const record = { ...saved, contractRevision: contractRevision ?? saved.contractRevision, qcHistory: history, qcAttemptId: crypto.randomUUID(), agentResult: undefined, agentDeliveredRevision: undefined, rectificationPlan: undefined, checklist, rawQc, qcPolicy: policy };
+    const record = { ...saved, adoption: undefined, archivedPath: undefined, contractRevision: contractRevision ?? saved.contractRevision, qcHistory: history, qcAttemptId: crypto.randomUUID(), agentResult: undefined, agentDeliveredRevision: undefined, rectificationPlan: undefined, checklist, rawQc, qcPolicy: policy };
     await saveRecord(video, { ...record, qc: { status: "running" } });
     if (saved.qc.status === "awaitingAgent") await releaseQcFrames(video.directory, saved.qc.agent);
     let captured: Awaited<ReturnType<typeof prepareAgentVideoQc>> | undefined;
@@ -274,6 +303,8 @@ export async function resumePendingAutomaticQc() {
 
 function qcRevision(video: VideoIdentity, result: QcVideoResult, record?: VideoRecord) {
   const identity: unknown[] = [record?.size ?? video.size, record?.mtimeMs ?? video.mtimeMs, result.status, result.checks];
+  // 观看报告没有结构化检查项，版本还要绑定实际视频和报告原文。
+  if (result.notes && !result.checks.length) identity.push(video.digest, result.notes);
   if (record?.qcPolicy?.contractVersion === 4) identity.push(record.qcPolicy, record.qcAttemptId);
   return createHash("sha256").update(JSON.stringify(identity)).digest("hex");
 }
@@ -302,7 +333,7 @@ export async function getVideoQcStatus(directory: string, videoPath: string): Pr
     : undefined;
   const savedNotes = notes || record?.rawQc?.map(item => item.trim()).filter(Boolean).join("\n\n") || undefined;
   return { ...state, ...(result ? { result } : {}), generation: parameters, ...policyInfo,
-    agentResult: record?.agentResult, qcRevision: revision, rectificationPlan, ...(savedNotes ? { notes: savedNotes } : {}) };
+    archivedPath: record?.archivedPath, adoption: record?.adoption, agentResult: record?.agentResult, qcRevision: revision, rectificationPlan, ...(savedNotes ? { notes: savedNotes } : {}) };
 }
 
 async function waitForQc(job: Promise<VideoQcActionResult>, signal?: AbortSignal) {
@@ -348,7 +379,7 @@ export async function getAgentVideoQcEvidence(directory: string, videoPath: stri
     }
     record.agentDeliveredRevision = record.qc.agent.revision;
     await saveRecord(video, record);
-    return { evidence: record.qc.agent, images };
+    return { evidence: record.qc.agent, notes: record.qc.modelResult?.notes, images };
   } finally { submissions.delete(video.recordPath); }
 }
 
@@ -373,7 +404,11 @@ export async function submitAgentVideoQc(directory: string, input: AgentVideoQcS
       await saveRecord(video, { ...record, qc: { status: "failed", message: `主 Agent 结论已保存；专用 QC 失败：${pending.modelError}` } });
     } else {
       const model = pending.modelResult;
-      const result: QcVideoResult = model ? { ...model, ...summarizeQc([...agentResult.checks, ...model.checks]),
+      const review = input.reportReview;
+      if (model?.notes && !review) throw new Error("组合质检须结合观看报告提交整片结论及依据");
+      const reportChecks: QcVideoResult["checks"] = model?.notes && review
+        ? [{ requirementId: "viewerReport", domain: "general", result: review.result, evidence: review.evidence }] : [];
+      const result: QcVideoResult = model ? { ...model, ...summarizeQc([...agentResult.checks, ...model.checks, ...reportChecks]),
         assessments: { agent: agentResult, model } } : { ...agentResult, assessments: { agent: agentResult } };
       await saveRecord(video, { ...record, qc: { status: "completed", result } });
     }

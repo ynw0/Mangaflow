@@ -46,7 +46,7 @@ const plugin: ToolPlugin = {
     const qcStatusTool: ToolDefinition = {
       name: "getVideoQcStatus",
       label: "查询成片质检状态",
-      description: "根据成片路径读取已经保存的质检记录。notes 是质检模型写下的观看原文，包括画面、声音、观感，以及和剧本、提示词、台词的差别。主 Agent 阅读 notes 后再分析。此工具本身不会启动生成。",
+      description: "根据成片路径读取已经保存的质检记录。reported 表示观看报告已完成，archivedPath 表示本版已采用及其归档位置。notes 是质检模型写下的观看原文，包括画面、声音、观感，以及和剧本、提示词、台词的差别。主 Agent 阅读 notes 后再分析。此工具本身不会启动生成。",
       parameters: z.toJSONSchema(videoQcStatusSchema, { io: "input", target: "draft-07" }),
       async execute(_id, params, signal) {
         signal?.throwIfAborted();
@@ -62,14 +62,14 @@ const plugin: ToolPlugin = {
       async execute(_id, params, signal) {
         signal?.throwIfAborted();
         const { videoPath } = videoQcStatusSchema.parse(params);
-        const { evidence, images } = await media.getAgentVideoQcEvidence(videoPath);
-        return { details: evidence, content: [{ type: "text" as const, text: JSON.stringify({ ...evidence, nextAction: "查看实际图片后，根据 requirementId 使用 submitVideoQc 逐项提交结论；不能仅凭文件路径声称已经看过画面。" }) },
+        const { evidence, images, notes } = await media.getAgentVideoQcEvidence(videoPath);
+        return { details: evidence, content: [{ type: "text" as const, text: JSON.stringify({ ...evidence, notes, nextAction: "查看实际图片后，根据 requirementId 使用 submitVideoQc 逐项提交结论；不能仅凭文件路径声称已经看过画面。" }) },
           ...images.flatMap((image, index) => [{ type: "text" as const, text: `第 ${index + 1} 帧，${evidence.frames[index]!.time.toFixed(3)} 秒` }, { type: "image" as const, ...image }])] };
       },
     };
     const submitTool: ToolDefinition = {
       name: "submitVideoQc", label: "提交主 Agent 质检结论",
-      description: "看过 getVideoQcFrames 返回的实际图片后，携带相同 revision 提交逐项画面结论。不得用整体通过的结论代替逐项验收；遗漏的验收项或证据不足的项目仍为未验证。没有实际听过音轨时，不得声称音频通过验收。",
+      description: "看过 getVideoQcFrames 返回的实际图片后，携带相同 revision 提交逐项画面结论。不得用整体通过的结论代替逐项验收；遗漏的验收项或证据不足的项目仍为未验证。组合模式还须对照 notes、合同与实际画面提交 reportReview；说明音轨依据来自专用模型的观看报告。仅收到画面时不能确认音轨。",
       parameters: z.toJSONSchema(agentVideoQcSubmissionSchema, { io: "input", target: "draft-07" }),
       executionMode: "sequential",
       async execute(_id, params, signal) {
@@ -91,15 +91,18 @@ const plugin: ToolPlugin = {
         return { details: result, content: [{ type: "text", text: JSON.stringify(result) }] };
       },
     };
-    const archiveInput = z.strictObject({ path: z.string().min(1), target: z.string().min(1) });
+    const archiveInput = z.strictObject({
+      path: z.string().min(1), target: z.string().min(1),
+      adoption: z.strictObject({ qcRevision: z.string().regex(/^[a-f0-9]{64}$/), reason: z.string().trim().min(1) }).optional(),
+    });
     const archiveTool: ToolDefinition = {
       name: "archiveAcceptedVideo", label: "归档成片",
-      description: "将通过质检的视频和质检记录归档。传入工作区相对路径和目标文件名，目标目录须已存在。",
+      description: "结构化 QC 已通过可直接归档。专用模型仅提供观看原文时，主 Agent 先读取 getVideoQcStatus 的 notes，结合合同确认采用，再传 adoption（该报告的 qcRevision 和具体采用理由）归档。传入工作区相对路径和目标文件名，目标目录须已存在。",
       parameters: z.toJSONSchema(archiveInput),
       async execute(_id, params, signal) {
         signal?.throwIfAborted();
-        const { path, target } = archiveInput.parse(params);
-        const saved = await media.archiveAcceptedVideo(path, target);
+        const { path, target, adoption } = archiveInput.parse(params);
+        const saved = await media.archiveAcceptedVideo(path, target, adoption);
         return { content: [{ type: "text", text: saved }], details: { path: saved } };
       },
     };

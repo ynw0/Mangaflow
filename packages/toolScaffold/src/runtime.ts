@@ -298,7 +298,7 @@ export interface QcVideoResult {
   assessments?: { agent?: Pick<QcVideoResult, "status" | "checks" | "findings">; model?: Pick<QcVideoResult, "status" | "checks" | "findings"> };
   /** 本次 Gemma 工作流实际提交的输出 Token 预算 */
   maxOutputTokens?: number;
-  status: "ok" | "rejected" | "unverified";
+  status: "ok" | "rejected" | "unverified" | "reported";
   checks: QcCheck[];
   technical?: { width?: number; height?: number; duration?: number; fps?: number; frameCount?: number; hasAudio: boolean };
   findings: { domain: "video" | "audio" | "general"; text: string }[];
@@ -326,7 +326,11 @@ export type VideoExecution = {
 };
 
 export type VideoQcPolicyInfo = { qcMethod: "agentFrames" | "model" | "agentFramesAndModel"; qcLevel: "video" | "videoAudio" | "none"; qcTrigger?: "auto" | "manual"; videoQcModelId: string; audioQcModelId: string; gemmaQcHost: string; gemmaTargetId?: string; contractVersion: number };
+export type VideoAdoption = { qcRevision: string; reason: string };
+
 export type VideoQcReport = VideoQcState & {
+  adoption?: VideoAdoption;
+  archivedPath?: string;
   contractRevision?: QcContractRevision;
   sourceVideoPath?: string;
   qcPolicy?: VideoQcPolicyInfo;
@@ -340,7 +344,7 @@ export type VideoQcReport = VideoQcState & {
 };
 
 export type VideoQcActionResult = QcVideoResult | Extract<VideoQcState, { status: "awaitingAgent" }>;
-export interface AgentVideoQcSubmission { videoPath: string; revision: string; checks: QcCheck[]; }
+export interface AgentVideoQcSubmission { videoPath: string; revision: string; checks: QcCheck[]; reportReview?: Pick<QcCheck, "result" | "evidence">; }
 
 export interface MediaContext {
   listModels(): Promise<MediaModel[]>;
@@ -349,9 +353,9 @@ export interface MediaContext {
   generateAudio(request: MediaGenerationRequest, signal?: AbortSignal): Promise<GeneratedMedia[]>;
   /** 按设置里的质检模型和档位验收一条工作区视频。 */
   qcVideo(request: QcVideoRequest, signal?: AbortSignal): Promise<VideoQcActionResult>;
-  archiveAcceptedVideo(path: string, target: string): Promise<string>;
+  archiveAcceptedVideo(path: string, target: string, adoption?: VideoAdoption): Promise<string>;
   getVideoQcStatus(videoPath: string): Promise<VideoQcReport>;
-  getAgentVideoQcEvidence(videoPath: string): Promise<{ evidence: AgentVideoQcEvidence; images: { data: string; mimeType: string }[] }>;
+  getAgentVideoQcEvidence(videoPath: string): Promise<{ evidence: AgentVideoQcEvidence; notes?: string; images: { data: string; mimeType: string }[] }>;
   submitAgentVideoQc(request: AgentVideoQcSubmission): Promise<VideoQcReport>;
   saveVideoQcRectificationPlan(request: {
     videoPath: string;
@@ -418,6 +422,7 @@ export interface ToolFiles {
   writeFile(path: string, content: string | Uint8Array, exclusive?: boolean): Promise<void>;
   mkdir(path: string, recursive?: boolean): Promise<void>;
   rename(path: string, target: string): Promise<void>;
+  removeFile(path: string): Promise<void>;
   remove(path: string, recursive?: boolean): Promise<void>;
   copyFile(path: string, target: string, exclusive?: boolean): Promise<void>;
   importImage(url: string): Promise<{ path: string; mimeType: string }>;

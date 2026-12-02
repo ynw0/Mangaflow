@@ -6,7 +6,7 @@ import { createWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { createBrowserContext } from "@/utils/browser";
 import { importImage } from "@/utils/workspace/chatImages";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { access, constants, copyFile, lstat, mkdir, readFile, readdir, rm, rmdir, stat, withFileAccess } from "@toonflow/file";
+import { access, constants, copyFile, lstat, mkdir, readFile, readdir, rm, rmdir, stat, unlink, withFileAccess } from "@toonflow/file";
 import {
   defineTool, createReadToolDefinition, createWriteToolDefinition, createEditToolDefinition, createLsToolDefinition,
   detectSupportedImageMimeTypeFromFile, type ToolDefinition,
@@ -74,6 +74,15 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
       protectWorkspaceRoot(cwd, destination);
       await renameWorkspaceFile(source, resolve(dirname(destination), basename(resolve(cwd, target))));
     }),
+    removeFile: async path => {
+      requireWorkspace();
+      const target = await resolveWorkspacePath(cwd, path);
+      // 删除工具只处理工作区内的单个文件。
+      await withWritePaths([{ path: target.path, action: "delete" }], async ([file]) => {
+        if (!(await lstat(file)).isFile()) throw new Error("请选择工作区中的单个文件");
+        await unlink(file);
+      });
+    },
     remove: (path, recursive = false) => withWritePaths([{ path, action: "delete" }], async ([target]) => {
       protectWorkspaceRoot(cwd, target);
       if ((await lstat(target)).isDirectory() && !recursive) await rmdir(target);
@@ -94,7 +103,7 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
       generateVideo: (request, signal) => generateMedia(cwd, "video", request, signal),
       generateAudio: (request, signal) => generateMedia(cwd, "audio", request, signal),
       qcVideo: (request, signal) => checkRecordedVideo(cwd, request.videoPath, request.checklist, signal, request.qcOverride, request.qcModelCallAllowed, request.contractRevision),
-      archiveAcceptedVideo: (path, target) => archiveAcceptedVideo(cwd, path, target),
+      archiveAcceptedVideo: (path, target, adoption) => archiveAcceptedVideo(cwd, path, target, adoption),
       getVideoQcStatus: videoPath => getVideoQcStatus(cwd, videoPath),
       getAgentVideoQcEvidence: videoPath => getAgentVideoQcEvidence(cwd, videoPath),
       submitAgentVideoQc: request => submitAgentVideoQc(cwd, request),

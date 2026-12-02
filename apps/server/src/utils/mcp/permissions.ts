@@ -29,7 +29,7 @@ const nodeRules: Record<string, Permission> = {
   "node:renderTimeline": "mediaGeneration", "node:cancelTimelineRender": "mediaGeneration",
 };
 const workspaceRules: Record<string, Permission> = {
-  read: "workspaceRead", ls: "workspaceRead", write: "workspaceWrite", edit: "workspaceWrite", downloadImage: "workspaceWrite",
+  read: "workspaceRead", ls: "workspaceRead", remove: "workspaceDelete", write: "workspaceWrite", edit: "workspaceWrite", downloadImage: "workspaceWrite",
 };
 const fileRules: Record<string, Permission> = {
   list: "workspaceRead", readBinary: "workspaceRead", writeBinary: "workspaceWrite",

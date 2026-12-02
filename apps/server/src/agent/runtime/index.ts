@@ -230,6 +230,9 @@ export async function run(
       tools.push(memoryTool);
     }
     if (parentFile && child) {
+      // 成片采用由主 Agent 对照合同决定。
+      const archiveIndex = tools.findIndex(tool => tool.name === "archiveAcceptedVideo");
+      if (archiveIndex >= 0) tools.splice(archiveIndex, 1);
       if (tools.some(tool => tool.name === "report")) throw new Error("工具名称 report 已被内置上报工具占用");
       tools.push(createReportTool(cwd, parentFile, file, child.name, send));
     }

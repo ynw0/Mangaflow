@@ -346,13 +346,15 @@ const { generating } = generationState;
 const persistentPhase = ref("");
 type NodeQcIssue = { id: string; requirementId?: string; domain: string; kind: "defect" | "needsEvidence"; problem: string; expected?: string; observed: string; time?: string; fixHint?: string };
 type NodeQcPlan = { summary: string; needsRegeneration: boolean; actions: { issueIds: string[]; category: string; change: string; acceptance: string }[] };
-const completedQc = ref<{ path: string; status: string; result?: { status: string; issues?: NodeQcIssue[]; videoModelId?: string; audioModelId?: string }; rectificationPlan?: NodeQcPlan; message?: string }[]>([]);
+const completedQc = ref<{ path: string; archivedPath?: string; status: string; result?: { status: string; issues?: NodeQcIssue[]; videoModelId?: string; audioModelId?: string }; rectificationPlan?: NodeQcPlan; message?: string }[]>([]);
 const currentQc = computed(() => completedQc.value.find(item => item.path === outputFile.value?.url));
 const completedQcChecking = ref(false);
 const completedQcLabel = computed(() => {
   const current = completedQc.value.find(item => item.path === outputFile.value?.url);
   if (!current) return "已生成视频 · 待查询质检状态";
   if (current.status === "completed") {
+    if (current.archivedPath) return "已采用 · 已归档至 " + current.archivedPath;
+    if (current.result?.status === "reported") return "观看报告已完成 · 待主 Agent 决定";
     if (current.result?.status === "ok") return "质检通过 · 可提交用户采用";
     if (current.result?.status === "rejected") return "质检未通过 · 查看问题并定向返工";
     return "质检证据不足 · 需人工核验";

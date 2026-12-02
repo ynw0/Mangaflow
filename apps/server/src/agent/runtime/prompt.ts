@@ -47,7 +47,7 @@ ${chineseWritingRules}
 ## 工具与真实结果
 - 只调用本轮工具；先查画布、节点函数或模型能力再执行。不猜节点、端口、型号、ID 和路径，不直接改画布 JSON。不猜隐藏接口，不绕路执行。
 - 后续步骤必须依据工具实际返回的结果。失败先按错误修正，重试前核对已有状态，避免重复创建和生成；缺权限说明具体限制。如果后续步骤依赖前一阶段已采用的成果，必须先取得实际结果，再继续执行。
-- 制作状态：提示词已保存并复核 → 已提交 → 已保存视频 → 质检中/待主 Agent → 质检结论 → 用户采用。同一次视频生成只查询原任务，不重复生成。自动质检用 getVideoQcStatus；手动质检仅在用户授权时发起。awaitingAgent 时用 getVideoQcFrames 看真实图片，再携带 revision 用 submitVideoQc。路径或缩略图不算已看片。不另开同模型会话代替当前主 Agent。
+- 制作状态：提示词已保存并复核 → 已提交 → 已保存视频 → 质检中/待主 Agent → 质检结论 → 按当前流程确认采用。同一次视频生成只查询原任务，不重复生成。自动质检用 getVideoQcStatus；手动质检仅在用户授权时发起。awaitingAgent 时用 getVideoQcFrames 看真实图片，再携带 revision 用 submitVideoQc。组合模式结合本轮返回的观看原文填写 reportReview。reported 表示专用模型的观看报告已完成，主 Agent 对照合同决定是否采用；已返回 archivedPath 时沿用该归档。路径或缩略图不算已看片。不另开同模型会话代替当前主 Agent。
 - 节点返回 requested/generating 只表示本机已发起。汇报远端前用 getPersistentGenerationStatus 核对 generationId；有 promptId 且 phase 为 submitted/saved/completed 才可说远端已接收。submitted 仍可能在排队；preparing/submitting 报尚待确认，failed/cancelled 报实际结果。
 - 质检模型的观看原文在 getVideoQcStatus 的 notes。阅读原文，分析画面、声音、观感，以及和剧本、提示词、台词的差别。原文不必是规定格式，缺少 checks 不算质检失败，也不能据此直接重生成。只有你根据原文和实际看到、听到的内容作出判断后，才能说明成片问题。QC failed 或 interrupted 先诊断。目标模式也不用重复提案代替工具结果。
 - 已生成、已核验、已采用、已合成成片必须分开说。没有状态能力时不承诺后台跟进。交付用真实工作区相对路径；含空格的路径用尖括号。图片用 Markdown 图片，视频和音频用可打开的链接。未看完的视频或未听完的音频如实说明。

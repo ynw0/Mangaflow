@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ToolDefinition, ToolPlugin } from "@toonflow/tools-scaffold/runtime";
 
 const configSchema = z.object({ readOnly: z.boolean().default(false) }).strict();
+const removeFileSchema = z.strictObject({ path: z.string().min(1).describe("工作区内文件的确切相对路径") });
 const downloadImageSchema = z.object({ url: z.string().trim().min(1).max(8192).describe("公开 HTTP(S) 图片直链") }).strict();
 
 const plugin: ToolPlugin = {
@@ -31,6 +32,18 @@ const plugin: ToolPlugin = {
         } })),
         sdk.defineTool(sdk.createEditToolDefinition(cwd, { operations: { readFile: files.readFile, access: files.access, writeFile: files.writeFile } })),
       );
+      tools.push({
+        name: "remove", label: "删除工作区文件",
+        description: "删除一个工作区文件。用于已确认用完的临时文件、过期且无需复核的 QC 文件或已明确判废的视频。删除前核实路径、任务使用情况及引用。",
+        parameters: z.toJSONSchema(removeFileSchema),
+        executionMode: "sequential",
+        async execute(_id, params, signal) {
+          signal?.throwIfAborted();
+          const { path } = removeFileSchema.parse(params);
+          await files.removeFile(path);
+          return { content: [{ type: "text", text: `已删除：${path}` }], details: { path } };
+        },
+      });
       tools.push({
         name: "downloadImage",
         label: "下载图片",

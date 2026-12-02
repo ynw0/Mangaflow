@@ -185,7 +185,7 @@ export function useVideoTimeline() {
   const empty = z.strictObject({});
   nodeTools.register({
     name: "getTimeline", description: "读取剪辑片段 ID、素材路径、顺序、裁剪范围、画幅、已连线视频及当前导出状态。",
-    parameters: empty, execute: () => ({ clips: clips.value, connectedPaths: connected.value, aspect: aspect.value, duration: total.value, ...status() }),
+    parameters: empty, execute: () => ({ clips: clips.value, revision: revision.value, connectedPaths: connected.value, aspect: aspect.value, duration: total.value, ...status() }),
   });
   nodeTools.register({
     name: "addTimelineClips", description: "按给定顺序加入工作区视频，paths 可来自素材检索或 getTimeline 的 connectedPaths。",
@@ -214,7 +214,11 @@ export function useVideoTimeline() {
   });
   nodeTools.register({
     name: "renderTimeline", description: "在当前画布启动宿主 FFmpeg 导出 MP4，立即返回状态。保持画布连接，用 getTimelineRenderStatus 查询完成情况和成片路径。",
-    parameters: empty, execute: render,
+    parameters: z.strictObject({ expectedRevision: z.string().optional() }),
+    execute: ({ expectedRevision }) => {
+      if (expectedRevision !== undefined && expectedRevision !== revision.value) throw new Error("验收后时间轴已变化，请重新核对片段");
+      return render();
+    },
   });
   nodeTools.register({ name: "getTimelineRenderStatus", description: "查询导出进度、错误和已生成的 MP4。needsRender 表示当前时间轴需要重新导出。",
     parameters: empty, execute: status });

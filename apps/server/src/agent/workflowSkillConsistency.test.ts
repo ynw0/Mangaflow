@@ -88,7 +88,7 @@ describe("MangaFlow 视频制作 Skill 合同一致性", () => {
     expect(table).toContain("no shot contains more than three important characters");
     expect(panels).toContain("narrator-mouth-closed: true");
     expect(storyboard).toContain("duration_hint_seconds");
-    expect(storyboard).toContain("continuity_out");
+    expect(storyboard).toContain("qcContract 只写 story");
     expect(storyboard).not.toContain("情绪爆点/爽点、结尾钩子或阶段结果");
     expect(asset).toContain("asset_key");
     expect(asset).toContain("reuse_existing");

@@ -26,7 +26,7 @@
 
 检索工具的 `searchCreative` 返回带稳定 `id` 的条目。叙事和喜剧条目的具体事件在构思分镜时使用，热梗原话如需入片也在定稿阶段确认。编写成片提示词时，事件、切点和原话均以已确认的分镜为准。有具体拍摄问题时使用 `searchVideoPromptTemplates` 的 `search`；已有拍法时可省略。
 
-- 从确认的分镜读取剧情、连续性及必需和禁止项。`qcContract.lockedDialogue` 按正式剧本填本镜需要模型发出的原话。
+- 从分镜读取剧情和必要的承接关系，按人物处境在生成稿中编写对白。
 - 已有节点先用 `node:getConfig` 核对配置，仅在需要时用 `node:setConfig` 更新，随后读取 `node:getPromptContext`，用 `node:setPrompt` 写入正文。
 - 外部 MCP 同样先保存，再用 `videoPrompt` 的 `inspectNode` 检查实际正文。
 

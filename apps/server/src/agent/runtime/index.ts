@@ -35,6 +35,7 @@ import { createReportTool } from "@/agent/tools/report";
 import { runDelegatedAgent } from "@/agent/runtime/delegation";
 import conf from "@/utils/conf";
 import { createGoalReview } from "@/agent/runtime/goalReview";
+import { goalVideoCanvas } from "@/agent/runtime/goalVideoCanvas";
 import { continueGoalUntilFinished } from "@/agent/runtime/goalContinuation";
 import {
   agentAttachmentsSchema, getActiveAgentSession, getAgentStats, getParentSessionFile, getSubAgentInfo,
@@ -183,6 +184,8 @@ export async function run(
     const parentFile = getParentSessionFile(history);
     const child = getSubAgentInfo(history)?.data;
     if (child?.specialist) throw Object.assign(new Error("请在主对话继续制作视频提示词"), { status: 409 });
+    const videoFlow = goal ? goalVideoCanvas(canvas, cwd, Boolean(child)) : undefined;
+    if (videoFlow) canvas = videoFlow.context;
     const liveTools = new Map<string, AgentToolCall>();
     const publish = send;
     send = event => {
@@ -204,6 +207,11 @@ export async function run(
     // are only exposed for a deliberate in-chat request, never as an accidental shortcut.
     const directChatAllowed = allowChatMedia && !child && explicitlyRequestsChatGeneration(prompt);
     const tools: ToolDefinition[] = routeAgentMediaTools(await createAgentTools(cwd, canvas, question), prompt, Boolean(child) || !allowChatMedia);
+    const directVideo = tools.find(tool => tool.name === "generateVideo");
+    if (videoFlow && directVideo) {
+      const execute = directVideo.execute;
+      directVideo.execute = (...args) => videoFlow.submitDirect(args[2], () => execute(...args));
+    }
     // Single classified search surface for video directing and 2026 comedy knowledge.
     // Read-only, shared by main Agent and specialized sub-agents; no duplicate tool.
     const searchTemplates = createVideoTemplateSearchTool();
@@ -236,7 +244,7 @@ export async function run(
       if (tools.some(tool => tool.name === "report")) throw new Error("工具名称 report 已被内置上报工具占用");
       tools.push(createReportTool(cwd, parentFile, file, child.name, send));
     }
-    if (goal) {
+    if (goal && child) {
       const askUserIndex = tools.findIndex(tool => tool.name === "askUser");
       if (askUserIndex >= 0) tools.splice(askUserIndex, 1);
     }

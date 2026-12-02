@@ -273,11 +273,6 @@ export type VideoQcRectificationPlan = {
 
 export const videoQcContractSchema = z.object({
   story: z.string().trim().min(1).max(6000),
-  mustHave: z.array(z.string().trim().min(1).max(500)).max(32),
-  mustNotHave: z.array(z.string().trim().min(1).max(500)).max(32),
-  continuityIn: z.string().trim().max(3000),
-  continuityOut: z.string().trim().max(3000),
-  lockedDialogue: z.array(z.string().max(6000)).max(256).optional(),
 });
 export type VideoQcContract = z.infer<typeof videoQcContractSchema>;
 

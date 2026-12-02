@@ -363,13 +363,11 @@ function gemmaViewerPrompt(generation: QcSource | undefined, requirements: QcReq
   const lines = [
     "你是在看这条成片的观众。用平常话说你实际看到和听到的内容。怎么组织都可以，不要写成指定字段或 JSON。",
     "写下这些：画面和声音是否正常；观感是否自然，有没有发僵或 AI 感；画面是否正确；动作和表情哪里不对；有没有明显毛病；哪里看了不舒服。",
-    "对照本次验收要求，说明观众能否看懂剧情，台词是否完整、准确。生成提示词记录当时的拍法；演法有差异时，说清它是否影响明确要求、剧情或观感。听不清或看不见就直接写听不清、看不见，不要编。",
+    "对照本次验收要求，说明观众能否看懂剧情，对白是否传达关键意思，人物反应是否符合剧情。生成提示词记录当时的拍法；演法有差异时，说清它是否影响明确要求、剧情或观感。听不清或看不见就直接写听不清、看不见，不要编。",
   ];
   if (requirements.length) lines.push("剧本和已确认的内容：", requirements.map(item => `${item.id} ${item.text}`).join("\n"));
   const prompt = generation?.prompt?.trim();
   if (prompt) lines.push("生成提示词：", prompt);
-  const dialogue = generation?.qcContract?.lockedDialogue?.map(line => line.trim()).filter(Boolean);
-  if (dialogue?.length) lines.push("应当说出的台词：", dialogue.join("\n"));
   if (!hearAudio) lines.push("这次没有把音轨交给你。声音和台词写明无法从音轨确认。");
   else if (!hasAudio) lines.push("这条成片没有音轨。声音和台词写明无法听辨。");
   return lines.join("\n\n");
@@ -431,6 +429,7 @@ export async function runProductionQc(input: {
       // 仅在 Gemma 实际接收音轨时要求完整听述。
       if (hearAudio && technical.hasAudio) {
         asked += "\n\n按播放顺序完整复述你实际听到的内容。对白和旁白尽量逐句照录原话，换人时分开写；听不清的片段标为「听不清」。说清对白前后和说话时还能听到哪些音乐、环境声或动作声，哪里有停顿或静默。先写实听内容，再和剧本核对，不用剧本补全漏听的词。";
+        asked += "\n\n从视频开头听到结尾，检查所有人声，包括第一句台词之前和最后一句之后。对照本镜台词和剧情，留意台词之外的额外说话声、意外重复的台词、无意义音节、像乱码一样难以辨认的人声，以及不符合剧情的异常发声。每发现一处，写明出现的时间或时间段，并描述实际听感。时间只能估计时标明“约”。";
         asked += "\n\n再用平常话描述整体听感，并举出具体片段。人声是否清楚，语气和停顿听起来自不自然？配乐或音效有没有盖住哪句台词？如果听到了断音、杂音或失真，说清它出现在哪一处、听起来是什么样。";
       }
       // 固定本次质检选定的运行位置，生成和质检各自选择 ComfyUI。

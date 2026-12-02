@@ -9,7 +9,6 @@ import { resolveWorkspacePath } from "@/utils/workspace/files";
 import { findH3Checkpoint, isH3CheckpointName, validateH3Workflow, videoAudioInputs } from "@/utils/production/h3Workflow";
 import { applyH3Options, effectiveH3Options } from "@/utils/production/h3Advanced";
 import { checkMediaBudget, reserveMediaBudget } from "@/utils/media/budget";
-import { inspectLockedDialogue } from "@/agent/videoPrompt/dialogue";
 
 type MediaRef = { path: string; mimeType?: string };
 
@@ -370,11 +369,6 @@ export async function runComfyWorkflow(options: Parameters<typeof prepareComfyWo
   }
   const prepared = await prepareComfyWorkflow(options);
   const { entry, workflow, context, host, lockedLoraNodes } = prepared;
-  // 只校验已明确锁定的同期台词。
-  if (mediaType === "video" && entry.bindings.promptFormat && request.qcContract?.lockedDialogue !== undefined && !options.manual) {
-    const findings = inspectLockedDialogue(context.prompt, request.qcContract.lockedDialogue, context.generate_audio);
-    if (findings.length) fail(`当前提示词与已确认台词不一致：${findings.join("；")}。请在原稿对应位置修改，或先更新已确认的剧本。`, 409);
-  }
   const duration = typeof context.duration === "number" ? context.duration : undefined;
   const generationId = mediaType === "video" ? request.generationId : undefined;
   await checkMediaBudget(directory, mediaType, duration, signal, generationId);

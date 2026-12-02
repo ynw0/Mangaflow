@@ -140,17 +140,16 @@ test("画布正文无独立规划或默认语速时仍可检查并保护对白�
   expect(getVideoSpeechPolicy(true)).not.toHaveProperty("defaultSpeechCue");
 });
 
-test("生成请求可保存剧情验收依据并保护锁定台词", async () => {
+test("成片合同只验收剧情，生成稿对白不自动成为逐字验收项", async () => {
   const request = videoGenerationSchema.parse({
     providerId: "comfyui", modelId: "h3", duration: 15, prompt: "A woman holds a pin. (S1) asks <d>[Mandarin Chinese] 你用的还是原来那根销子？</d>",
     qcContract: { story: "女主询问销子", mustHave: ["销子保持原来的形状"], mustNotHave: ["擅自改动台词"], continuityIn: "", continuityOut: "", lockedDialogue: ["你用的还是原来那根销子？"] },
   });
   const requirements = await readQcRequirements(".", request);
-  expect(requirements.find(x => x.id === "mustHave.0")?.text).toContain("销子保持原来的形状");
-  expect(requirements.find(x => x.id === "dialogue.0")?.text).toContain("你用的还是原来那根销子？");
+  expect(requirements).toEqual([{ id: "story", source: "story", text: "女主询问销子" }]);
   const fromPrompt = await readQcRequirements(".", { ...request, qcContract: undefined });
-  expect(fromPrompt.find(x => x.id === "prompt.visual")?.text).toContain("A woman holds a pin.");
-  expect(fromPrompt.find(x => x.id === "dialogue.0")?.source).toBe("prompt.dialogue[0]");
+  expect(fromPrompt.map(item => item.id)).toEqual(["prompt.visual"]);
+  expect(fromPrompt[0]?.text).toContain("A woman holds a pin.");
 });
 
 test("生成前只校验明确锁定的对白，语速变化不影响原话", () => {

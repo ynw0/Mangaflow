@@ -25,7 +25,7 @@ const inspectCanvasPromptObject = z.strictObject({
   mustNotHave: requirements.optional(),
   continuityIn: z.string().trim().max(3000).optional(),
   continuityOut: z.string().trim().max(3000).optional(),
-  lockedDialogue: z.array(description).max(maxVideoDialogueLines).optional(),
+  lockedDialogue: z.array(description).max(maxVideoDialogueLines).optional().describe("仅用户明确指定须逐字保留的原话"),
   voiceCast: z.array(voiceCastRole).max(8).optional(),
 });
 export const inspectCanvasPromptParameters = inspectCanvasPromptObject.refine(value => {
@@ -75,15 +75,15 @@ export async function readCanvasPromptForInspection(
   const format: VideoPromptFormat = workflow.bindings.promptFormat === "h3Frames" ? "h3Frames" : images.length || videos.length || audios.length ? "h3Ref2va" : "h3Text";
   const labels = (count: number, kind: string) => Array.from({ length: count }, (_, i) => ({ label: `<${kind} ${i + 1}>` }));
   const saved = current.request.qcContract;
-  const hasContract = Boolean(saved) || Boolean(input.story && input.mustHave && input.mustNotHave);
+  const hasContract = Boolean(saved) || Boolean(input.story);
   return {
     format,
     setup: { duration: current.config.duration, references: [...labels(images.length, "Picture"), ...labels(videos.length, "Video"), ...labels(audios.length, "Audio")] },
     shot: {
       story: saved?.story ?? input.story ?? "",
-      mustHave: saved?.mustHave ?? input.mustHave ?? [],
-      mustNotHave: saved?.mustNotHave ?? input.mustNotHave ?? [],
-      lockedDialogue: saved?.lockedDialogue ?? input.lockedDialogue,
+      mustHave: input.mustHave ?? [],
+      mustNotHave: input.mustNotHave ?? [],
+      lockedDialogue: input.lockedDialogue,
       voiceCast: input.voiceCast,
     },
     audioEnabled: current.request.generateAudio !== false && workflow.hasVideoAudio === true,

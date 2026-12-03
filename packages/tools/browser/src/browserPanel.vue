@@ -47,7 +47,7 @@ import "element-plus/es/components/button/style/css";
 import "element-plus/es/components/dialog/style/css";
 import "element-plus/es/components/input/style/css";
 import type { ToolCall } from "@toonflow/tools-scaffold/runtime";
-import type { BrowserInput, BrowserSessionState, BrowserStreamEvent } from "./protocol";
+import { normalizeBrowserUrl, type BrowserInput, type BrowserSessionState, type BrowserStreamEvent } from "./protocol";
 
 type PanelSession = Pick<BrowserSessionState, "browserSessionId"> & Partial<Omit<BrowserSessionState, "browserSessionId">>;
 const props = withDefaults(defineProps<{ tools: ToolCall[]; directory?: string; toolSessionId?: string; active: boolean; live?: boolean; interactive?: boolean }>(), { interactive: true });
@@ -158,10 +158,12 @@ function navigateAddress(event: Event | KeyboardEvent) {
   event.preventDefault();
   if (!canNavigate.value) return;
   try {
-    const url = new URL(addressDraft.value.trim());
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new Error();
-    navigateBrowser({ type: "navigate", url: url.href });
-  } catch { inputError.value = "请输入不含账号密码的有效 HTTP/HTTPS 网页地址"; }
+    const url = normalizeBrowserUrl(addressDraft.value);
+    const display = new URL(url);
+    display.username = display.password = "";
+    addressDraft.value = display.href;
+    navigateBrowser({ type: "navigate", url });
+  } catch { inputError.value = "请输入有效的网址、localhost 或本机文件地址"; }
 }
 
 function navigateBrowser(input: Extract<BrowserInput, { type: "navigate" | "back" | "forward" | "reload" }>) {

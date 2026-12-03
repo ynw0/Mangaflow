@@ -1,9 +1,18 @@
 import { z } from "zod";
 
-const webUrl = z.url().refine(value => {
-  const url = new URL(value);
-  return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password;
-}, "仅支持不含账号密码的 HTTP/HTTPS 网页地址");
+// 地址栏和 Agent 导航共用同一规则，回环地址允许省略协议。
+export function normalizeBrowserUrl(value: string) {
+  const input = value.trim();
+  const address = /^(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/?#]|$)/i.test(input) ? `http://${input}` : input;
+  const url = new URL(address);
+  if (url.protocol === "http:" || url.protocol === "https:" || (url.protocol === "file:" && !url.host)) return url.href;
+  throw new Error("请输入 HTTP、HTTPS 或本机 file:// 文件地址");
+}
+
+const webUrl = z.string().transform((value, ctx) => {
+  try { return normalizeBrowserUrl(value); }
+  catch { ctx.addIssue({ code: "custom", message: "请输入有效的网址、localhost 或本机文件地址" }); return z.NEVER; }
+});
 const sessionFields = { browserSessionId: z.uuid().optional() };
 const ref = z.string().min(1).max(100);
 

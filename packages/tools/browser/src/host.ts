@@ -9,7 +9,7 @@ import { browserActionSchema, browserConfigSchema, browserInputSchema, type Brow
 type ToolResult = Awaited<ReturnType<ToolDefinition["execute"]>>;
 type ToolUpdate = Parameters<ToolDefinition["execute"]>[3];
 type FrameEvent = Extract<BrowserStreamEvent, { type: "frame" }>;
-type Tab = { id: string; page: Page; navigationVersion: number; inputVersion: number; inputKeys: Set<KeyInput>; inputButtons: Set<"left" | "right" | "middle"> };
+type Tab = { auth?: { origin: string; header: string }; id: string; page: Page; navigationVersion: number; inputVersion: number; inputKeys: Set<KeyInput>; inputButtons: Set<"left" | "right" | "middle"> };
 type Subscriber = { listener: (event: BrowserStreamEvent) => void; frame?: FrameEvent; scheduled: boolean };
 type BrowserSession = {
   cwd: string;
@@ -104,7 +104,25 @@ async function readUserAgent(browser: Browser) {
   } finally { await page.close(); }
 }
 
-export function createBrowserRuntime() {
+export function createBrowserRuntime(readLocalFile: (cwd: string, url: URL) => Promise<{ body: Uint8Array; contentType: string }>) {
+  // 本地文件经宿主逐个授权读取，避免把宿主磁盘交给 Chromium 直接导航。
+  const localOrigin = (session: BrowserSession) => `https://${session.state.browserSessionId}.invalid`;
+  function displayAddress(session: BrowserSession, value: string) {
+    const url = new URL(value);
+    url.username = url.password = "";
+    return url.origin === localOrigin(session) ? `file://${url.pathname}${url.search}${url.hash}` : url.href;
+  }
+  async function navigate(session: BrowserSession, tab: Tab, address: string) {
+    const url = new URL(address);
+    if (url.username || url.password) {
+      const credentials = decodeURIComponent(url.username) + ":" + decodeURIComponent(url.password);
+      tab.auth = { origin: url.origin, header: "Basic " + Buffer.from(credentials).toString("base64") };
+      url.username = url.password = "";
+    } else if (tab.auth?.origin !== url.origin) tab.auth = undefined;
+    const target = url.protocol === "file:" ? localOrigin(session) + url.pathname + url.search + url.hash : url.href;
+    const response = await tab.page.goto(target, { waitUntil: "domcontentloaded" });
+    if (url.protocol === "file:" && response && !response.ok()) throw new Error("无法打开本地文件，请核对工作区路径和读取权限");
+  }
   const browsers = new Map<string, Promise<Browser>>();
   const userAgents = new WeakMap<Browser, Awaited<ReturnType<typeof readUserAgent>>>();
   const processes = new Set<ChildProcess>();
@@ -181,7 +199,7 @@ export function createBrowserRuntime() {
       if (session.closed || session.state.tabId !== tab.id || tab.navigationVersion !== navigationVersion) return session.state;
       const url = tab.page.url() === "chrome-error://chromewebdata/" ? history.entries[history.currentIndex]?.url : tab.page.url();
       if (!url || !isWebUrl(url)) throw new Error("浏览器仅允许 HTTP/HTTPS 网页和空白页");
-      session.state = { ...session.state, url, title: title.slice(0, 1000), canGoBack: history.currentIndex > 0, canGoForward: history.currentIndex < history.entries.length - 1 };
+      session.state = { ...session.state, url: displayAddress(session, url), title: title.slice(0, 1000), canGoBack: history.currentIndex > 0, canGoForward: history.currentIndex < history.entries.length - 1 };
       emit(session, { type: "state", session: session.state });
       return session.state;
     } finally { await client.detach().catch(() => {}); }
@@ -288,7 +306,7 @@ export function createBrowserRuntime() {
       await page.setUserAgent(userAgents.get(session.browser)!);
       await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
       await page.setRequestInterception(true);
-      page.on("request", request => {
+      page.on("request", async request => {
         if (request.isInterceptResolutionHandled()) return;
         if (request.isNavigationRequest() && request.frame() === page.mainFrame() && !isWebUrl(request.url())) {
           void request.abort("blockedbyclient").catch(() => {});
@@ -296,7 +314,25 @@ export function createBrowserRuntime() {
           void page.close().catch(() => {});
           return;
         }
-        void request.continue().catch(() => {});
+        const url = new URL(request.url());
+        if (url.origin === localOrigin(session)) {
+          // 只让主动导航和本地文档读取工作区资源。
+          if (request.headers()["sec-fetch-site"] === "cross-site" || request.method() !== "GET") {
+            await request.abort("blockedbyclient").catch(() => {});
+            return;
+          }
+          try {
+            const file = await readLocalFile(session.cwd, new URL(`file://${url.pathname}`));
+            await request.respond({ status: 200, ...file, headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "Cross-Origin-Resource-Policy": "same-origin", "Content-Security-Policy": "frame-ancestors 'self'; worker-src 'none'" } });
+          } catch {
+            if (!request.isInterceptResolutionHandled()) await request.respond({ status: 403, body: "文件不存在或不可读取" }).catch(() => {});
+          }
+          return;
+        }
+        // 凭据只随本站请求发送，跨站导航和重定向按新请求的源重新判断。
+        const auth = tab.auth;
+        const options = auth && url.origin === auth.origin ? { headers: { ...request.headers(), authorization: auth.header } } : {};
+        void request.continue(options).catch(() => {});
       });
       page.on("framenavigated", frame => {
         if (session.state.tabId === tab.id) clearRefs(session);
@@ -448,7 +484,7 @@ export function createBrowserRuntime() {
     }
     signal.throwIfAborted();
     if (action.action === "navigate" || ((action.action === "open" || action.action === "newTab") && action.url)) {
-      await tab.page.goto(action.url!, { waitUntil: "domcontentloaded" });
+      await navigate(session, tab, action.url!);
     } else if (action.action === "snapshot") {
       data = await snapshot(session, tab.page, action.offset, signal);
     } else if (action.action === "read") {
@@ -484,7 +520,7 @@ export function createBrowserRuntime() {
       const tabs = [...session.tabs.values()];
       if (action.offset > tabs.length) throw new Error("标签页 offset 超出内容范围");
       data = { tabs: await Promise.all(tabs.slice(action.offset, action.offset + 20).map(async item => ({
-        tabId: item.id, url: isWebUrl(item.page.url()) ? item.page.url().slice(0, 2000) : "about:blank", title: (await item.page.title().catch(() => "")).slice(0, 300), active: item.id === session.state.tabId,
+        tabId: item.id, url: isWebUrl(item.page.url()) ? displayAddress(session, item.page.url()).slice(0, 2000) : "about:blank", title: (await item.page.title().catch(() => "")).slice(0, 300), active: item.id === session.state.tabId,
       }))), total: tabs.length, nextOffset: action.offset + 20 < tabs.length ? action.offset + 20 : null };
     } else if (action.action === "selectTab") {
       const next = session.tabs.get(action.tabId);
@@ -636,7 +672,7 @@ export function createBrowserRuntime() {
               await releaseInput(current);
               checkTab();
               current.inputVersion++;
-              if (input.type === "navigate") await current.page.goto(input.url, { waitUntil: "domcontentloaded" });
+              if (input.type === "navigate") await navigate(session, current, input.url);
               else if (input.type === "back") await current.page.goBack({ waitUntil: "domcontentloaded" });
               else if (input.type === "forward") await current.page.goForward({ waitUntil: "domcontentloaded" });
               else await current.page.reload({ waitUntil: "domcontentloaded" });

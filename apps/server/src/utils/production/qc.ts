@@ -383,7 +383,7 @@ function viewerAsk(generation: QcSource | undefined, requirements: QcRequirement
 function viewerQcResult(text: string, fields: Pick<QcVideoResult, "technical" | "maxOutputTokens" | "videoModelId" | "audioModelId" | "merged">): QcVideoResult {
   const notes = text.trim();
   if (!notes) fail("质检模型未返回文本");
-  return { status: "reported", checks: [], findings: [], issues: [], notes, ...fields };
+  return { status: "reported", checks: [], findings: [], notes, ...fields };
 }
 
 export async function runProductionQc(input: {

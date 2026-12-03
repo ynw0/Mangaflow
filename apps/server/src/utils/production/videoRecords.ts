@@ -96,6 +96,8 @@ async function loadRecord(video: VideoIdentity) {
     if (record.qcPolicy?.qcMethod === "model" && result.status === "unverified" && result.notes && !result.checks.length) {
       result.status = "reported";
     }
+    // 观看原文不产生结构化问题，查询旧报告时也省略这个字段。
+    if (result.status === "reported") delete result.issues;
     if (record.qcPolicy?.qcMethod === "agentFramesAndModel" && result.status === "ok" && result.notes
       && !result.checks.some(check => check.requirementId === "viewerReport")) {
       Object.assign(result, summarizeQc([...result.checks, { domain: "general", result: "unverified", evidence: "此前只核验了画面，需结合观看报告复检原片。" }]));
@@ -326,7 +328,7 @@ export async function getVideoQcStatus(directory: string, videoPath: string): Pr
   const rectificationPlan = record && revision && record.rectificationPlan?.qcRevision === revision ? record.rectificationPlan : undefined;
   const result = state.status === "completed" ? {
     ...state.result,
-    ...(!state.result.issues ? { issues: summarizeQc(state.result.checks).issues } : {}),
+    ...(state.result.status !== "reported" && !state.result.issues ? { issues: summarizeQc(state.result.checks).issues } : {}),
   } : undefined;
   const notes = state.status === "completed" ? state.result.notes
     : state.status === "awaitingAgent" ? state.modelResult?.notes

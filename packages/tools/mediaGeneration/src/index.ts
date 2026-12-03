@@ -46,7 +46,7 @@ const plugin: ToolPlugin = {
     const qcStatusTool: ToolDefinition = {
       name: "getVideoQcStatus",
       label: "查询成片质检状态",
-      description: "根据成片路径读取已经保存的质检记录。reported 表示观看报告已完成，archivedPath 表示本版已采用及其归档位置。notes 是质检模型写下的观看原文，包括画面、声音、观感，以及和剧本、提示词、台词的差别。主 Agent 阅读 notes 后再分析。此工具本身不会启动生成。",
+      description: "根据成片路径读取已经保存的质检记录。reported 表示观看报告已完成，archivedPath 表示本版已采用及其归档位置。主 Agent 根据 notes 中实际描述的画面、声音和观感判断是否采用或返修；报告未提及的事项应注明尚未确认。issues 用于结构化验收的整改计划。此工具本身不会启动生成。",
       parameters: z.toJSONSchema(videoQcStatusSchema, { io: "input", target: "draft-07" }),
       async execute(_id, params, signal) {
         signal?.throwIfAborted();

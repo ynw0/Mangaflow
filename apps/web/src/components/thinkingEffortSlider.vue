@@ -7,7 +7,6 @@
     <div class="effortTrackWrap">
       <div class="effortTrack" aria-hidden="true">
         <div class="effortTrackFill" />
-        <span class="effortThumb" />
       </div>
       <input
         class="effortRange"
@@ -43,8 +42,11 @@ const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 const currentIndex = computed(() => Math.max(0, props.options.findIndex(option => option.value === props.modelValue)));
 const currentOption = computed(() => props.options[currentIndex.value]);
 const trackStyle = computed(() => {
+  const count = Math.max(1, props.options.length);
   const progress = props.options.length < 2 ? 0 : currentIndex.value / (props.options.length - 1);
   return {
+    "--effort-count": count,
+    "--effort-inset": `${50 / count}%`,
     "--effort-progress": `${(progress * 100).toFixed(2)}%`,
     "--effort-saturation": `${(0.55 + progress * 1.25).toFixed(2)}`,
     "--effort-glow": `${(progress * 0.52).toFixed(2)}`,
@@ -59,6 +61,7 @@ function onInput(event: Event) {
 
 <style scoped lang="scss">
 .thinkingEffortSlider {
+  --effort-thumb-size: 16px;
   width: 100%;
   min-width: 0;
   padding: 12px 13px 10px;
@@ -73,7 +76,14 @@ function onInput(event: Event) {
   .effortName { font-size: 13px; font-weight: 650; color: var(--el-text-color-primary); }
   .effortValue { font-size: 10px; font-weight: 650; letter-spacing: .07em; color: var(--el-text-color-secondary); }
 }
-.effortTrackWrap { position: relative; height: 22px; display: flex; align-items: center; }
+// 首尾刻度的中心也是滑轨的端点。
+.effortTrackWrap {
+  position: relative;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  margin-inline: var(--effort-inset);
+}
 .effortTrack {
   position: relative; width: 100%; height: 8px; border-radius: 99px; background: var(--el-fill-color-dark);
   .effortTrackFill {
@@ -84,22 +94,41 @@ function onInput(event: Event) {
     box-shadow: 0 0 13px rgba(163, 88, 255, var(--effort-glow));
     transition: width 160ms ease, filter 160ms ease, box-shadow 160ms ease;
   }
-  .effortThumb {
-    position: absolute; left: var(--effort-progress); top: 50%; transform: translate(-50%, -50%);
-    width: 16px; height: 16px; border: 3px solid var(--el-bg-color-overlay); border-radius: 50%;
-    background: #7b69f4; box-shadow: 0 1px 5px rgba(0,0,0,.2), 0 0 13px rgba(167, 94, 255, var(--effort-glow));
-    transition: left 160ms ease;
-  }
+}
+@mixin effortThumb {
+  box-sizing: border-box;
+  width: var(--effort-thumb-size);
+  height: var(--effort-thumb-size);
+  border: 3px solid var(--el-bg-color-overlay);
+  border-radius: 50%;
+  background: #7b69f4;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, .2), 0 0 13px rgba(167, 94, 255, var(--effort-glow));
 }
 .effortRange {
-  position: absolute; inset: 0; width: 100%; height: 22px; margin: 0; cursor: pointer; opacity: 0;
+  // 输入范围向两侧各延伸半个滑块，让滑块中心准确停在轨道端点。
+  position: absolute;
+  top: 0;
+  left: calc(var(--effort-thumb-size) / -2);
+  width: calc(100% + var(--effort-thumb-size));
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+  &::-webkit-slider-thumb {
+    appearance: none;
+    @include effortThumb;
+  }
+  &::-moz-range-thumb { @include effortThumb; }
+  &::-moz-range-track { background: transparent; }
   &:disabled { cursor: not-allowed; }
-  &:focus-visible + .effortFocus { outline: 2px solid var(--el-color-primary); }
 }
 .effortTrackWrap:focus-within .effortTrack { outline: 2px solid var(--el-color-primary); outline-offset: 4px; }
 .effortMarks {
-  display: flex; justify-content: space-between; gap: 2px; padding-top: 7px; overflow: hidden;
-  span { min-width: 0; font-size: 10px; color: var(--el-text-color-placeholder); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; text-align: center; }
+  display: grid; grid-template-columns: repeat(var(--effort-count), minmax(0, 1fr)); padding-top: 7px;
+  span { min-width: 0; font-size: 10px; color: var(--el-text-color-placeholder); overflow-wrap: anywhere; text-align: center; }
   span.active { color: var(--el-text-color-primary); font-weight: 650; }
 }
 </style>

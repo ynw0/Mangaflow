@@ -90,7 +90,9 @@ async function start() {
   try {
     // Windows 的 data 与 app 同级；macOS 的 data 与 .app 同级，避免随程序更新被替换。
     const installDirectory = resolve(PATHS.RESOURCES_FOLDER, process.platform === "darwin" ? "../../.." : "../..");
-    const dataDirectory = process.env.TOONFLOW_DATA_DIR ?? resolve(installDirectory, "data");
+    const dataDirectory = resolve(process.env.TOONFLOW_DATA_DIR ?? resolve(installDirectory, "data"));
+    // 服务与浏览器模块加载时可能初始化配置单例，须先绑定本次安装的数据目录。
+    process.env.TOONFLOW_DATA_DIR = dataDirectory;
     // ACT: 先显示原生动画，再加载服务，避免初始化期间没有反馈。
     const startupSettings = await file(resolve(dataDirectory, "settings.json")).json().catch((error) => {
       if (error.code !== "ENOENT") console.error("读取启动设置失败，使用默认启动动画：", error);

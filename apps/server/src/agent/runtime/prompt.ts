@@ -163,5 +163,6 @@ export function buildSystemPrompt({ systemPrompt, tools, skills = [], platform, 
     .replace(/{{([#^])(\w+)}}([\s\S]*?){{\/\2}}/g, (_, condition, key, content) => Boolean(values[key]) === (condition === "#") ? content : "")
     .replace(/{{(\w+)}}/g, (_, key) => String(values[key] ?? ""));
   const conduct = conductText(production);
-  return conduct ? `${body}\n\n${conduct}` : body;
+  const designRule = "禁止过度设计、禁止过度防御。按当前目标复用已有能力，只处理实际存在或明确要求的情况。";
+  return [body, designRule, conduct].filter(Boolean).join("\n\n");
 }

@@ -4,21 +4,23 @@ import type { AgentEvent } from "@/agent/runtime/types";
 
 type PendingQuestion = { cwd: string; request: QuestionRequest; cancel(): void; finish(result: QuestionAnswer | Error): void };
 
-// ACT: 提问随当前流存活，不设用户答题超时；断开或停止时取消，多进程时需共享通道。
+// 提问随当前流存活；只有调用方指定等待时间时才启动计时。
 const pendingQuestions = new Map<string, PendingQuestion>();
 
 export function createQuestionContext(cwd: string, send: (event: Extract<AgentEvent, { type: "question" }>) => void, onCancel?: () => void) {
   const activeQuestions = new Set<string>();
   let disposed = false;
   const context: QuestionContext = {
-    async ask(toolCallId, request, signal) {
+    async ask(toolCallId, request, signal, timeoutMs) {
       if (disposed) throw new Error("提问所属对话已结束");
       signal?.throwIfAborted();
       const callId = crypto.randomUUID();
       return new Promise((resolve, reject) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
         const finish = (result: QuestionAnswer | Error) => {
           if (!pendingQuestions.delete(callId)) return;
           activeQuestions.delete(callId);
+          clearTimeout(timer);
           signal?.removeEventListener("abort", abort);
           if (result instanceof Error) reject(result);
           else resolve(result);
@@ -27,7 +29,10 @@ export function createQuestionContext(cwd: string, send: (event: Extract<AgentEv
         pendingQuestions.set(callId, { cwd, request, finish, cancel() { onCancel?.(); abort(); } });
         activeQuestions.add(callId);
         signal?.addEventListener("abort", abort, { once: true });
-        try { send({ ...request, type: "question", toolCallId, callId }); }
+        if (timeoutMs !== undefined) {
+          timer = setTimeout(() => finish({ answer: "等待用户回复超时", timedOut: true }), timeoutMs);
+        }
+        try { send({ ...request, type: "question", toolCallId, callId, timeoutMs }); }
         catch (error) { finish(error instanceof Error ? error : new Error("发送提问失败")); }
       });
     },

@@ -382,6 +382,7 @@ export interface QuestionAnswer {
   values?: Record<string, string | number | boolean | string[]>;
   custom?: true;
   skipped?: boolean;
+  timedOut?: true;
 }
 
 export type ToolCall = {
@@ -390,11 +391,11 @@ export type ToolCall = {
   args?: Record<string, unknown>;
   status: "running" | "success" | "error" | "interrupted";
   result?: string;
-  question?: QuestionRequest & { callId: string };
+  question?: QuestionRequest & { callId: string; timeoutMs?: number };
 };
 
 export interface QuestionContext {
-  ask(toolCallId: string, request: QuestionRequest, signal?: AbortSignal): Promise<QuestionAnswer>;
+  ask(toolCallId: string, request: QuestionRequest, signal?: AbortSignal, timeoutMs?: number): Promise<QuestionAnswer>;
 }
 
 export type SkillScope = "workspace" | "global";

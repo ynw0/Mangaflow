@@ -36,7 +36,7 @@ import { runDelegatedAgent } from "@/agent/runtime/delegation";
 import conf from "@/utils/conf";
 import { createGoalReview } from "@/agent/runtime/goalReview";
 import { goalVideoCanvas } from "@/agent/runtime/goalVideoCanvas";
-import { continueGoalUntilFinished } from "@/agent/runtime/goalContinuation";
+import { continueGoalUntilFinished, goalQuestionModeSchema } from "@/agent/runtime/goalContinuation";
 import {
   agentAttachmentsSchema, getActiveAgentSession, getAgentStats, getParentSessionFile, getSubAgentInfo,
   getToolResultText, goalContinueMark, registerAgentSession, updateSubAgent,
@@ -206,7 +206,12 @@ export async function run(
     // Canvas tools remain available. Chat-level generateImage/generateVideo/generateAudio
     // are only exposed for a deliberate in-chat request, never as an accidental shortcut.
     const directChatAllowed = allowChatMedia && !child && explicitlyRequestsChatGeneration(prompt);
-    const tools: ToolDefinition[] = routeAgentMediaTools(await createAgentTools(cwd, canvas, question), prompt, Boolean(child) || !allowChatMedia);
+    const settings = conf.get("settings", {});
+    const goalQuestionMode = goal && !child ? goalQuestionModeSchema.default("none").parse(settings.goalQuestionMode) : undefined;
+    const tools: ToolDefinition[] = routeAgentMediaTools(
+      await createAgentTools(cwd, canvas, question, goalQuestionMode === "timeout" ? 60_000 : undefined),
+      prompt, Boolean(child) || !allowChatMedia,
+    );
     const directVideo = tools.find(tool => tool.name === "generateVideo");
     if (videoFlow && directVideo) {
       const execute = directVideo.execute;
@@ -244,7 +249,7 @@ export async function run(
       if (tools.some(tool => tool.name === "report")) throw new Error("工具名称 report 已被内置上报工具占用");
       tools.push(createReportTool(cwd, parentFile, file, child.name, send));
     }
-    if (goal && child) {
+    if (goal && (child || goalQuestionMode === "none")) {
       const askUserIndex = tools.findIndex(tool => tool.name === "askUser");
       if (askUserIndex >= 0) tools.splice(askUserIndex, 1);
     }
@@ -263,12 +268,18 @@ export async function run(
     const roundResults = new Set<string>();
     const review = createGoalReview(pendingGenerations);
     if (goal && !child) tools.push(...review.tools);
-    const percent = z.number().int().min(1).max(100).default(80).parse(conf.get("settings", {}).compactionPercent);
+    const percent = z.number().int().min(1).max(100).default(80).parse(settings.compactionPercent);
     const canvasInstructions = canvasMediaRoutingInstructions(Boolean(canvas), directChatAllowed);
     const childInstructions = child
       ? `## 子 Agent 职责\n你正在执行委派任务：${JSON.stringify({ name: child.name, task: child.task })}。遵守当前工作区规则与授权，用户可以进入此子会话补充要求。通过 report 向父 Agent 汇报重要进展和最终结论。${goal ? "当前是目标模式的子任务：不要提问，按已有信息自己决定并做完。" : ""}`
       : "";
-    const resources = await createAgentResources(cwd, tools, SettingsManager.inMemory({ compaction: compactionSettingsFor(runtime.getModel(providerId, modelId)?.contextWindow ?? 0, percent) }), [childInstructions, canvasInstructions].filter(Boolean).join("\n\n"), goal && !child);
+    const goalQuestionInstructions = {
+      none: "本轮目标模式不提问。普通制作决策按已有信息自行处理。需要人工验收、授权或不可推断的信息时，保留待处理项，继续独立的工作并说明具体阻碍。",
+      wait: "本轮目标模式允许使用 askUser 询问必须确认的事项，等待用户回答或跳过。",
+      timeout: "本轮目标模式可使用 askUser，等待用户回复最多 60 秒。工具返回 timedOut 时，普通制作决策由你根据已有信息作答，简要说明所采用的假设并直接继续，不重复问同一问题。人工验收、权限、额外费用及用户硬要求仍须由用户明确决定，超时后保留待处理并继续独立工作。",
+    };
+    const instructions = [childInstructions, canvasInstructions, goalQuestionMode && goalQuestionInstructions[goalQuestionMode]];
+    const resources = await createAgentResources(cwd, tools, SettingsManager.inMemory({ compaction: compactionSettingsFor(runtime.getModel(providerId, modelId)?.contextWindow ?? 0, percent) }), instructions.filter(Boolean).join("\n\n"), goal && !child);
     const resendEntry = resendFrom ? history.getBranch().find((item) => item.id === resendFrom) : undefined;
     if (resendFrom && (resendEntry?.type !== "message" || resendEntry.message.role !== "user")) {
       throw Object.assign(new Error("重发消息不在当前对话中，请重新打开对话"), { status: 400 });
@@ -465,7 +476,7 @@ export async function run(
         if (goal && !child) {
           if (event.type === "tool_execution_start") toolInputs.set(event.toolCallId, event.args);
           else {
-            if (!event.isError) {
+            if (!event.isError && !(event.toolName === "askUser" && event.result.details?.timedOut)) {
               const args = toolInputs.get(event.toolCallId) as { name?: string } | undefined;
               const details = event.result.details;
               if (event.toolName === "nodeTools" && typeof details?.generationId === "string"

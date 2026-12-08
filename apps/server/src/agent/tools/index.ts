@@ -128,7 +128,7 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
   };
 }
 
-export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext): Promise<(ToolDefinition & { pluginName: string })[]> {
+export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, askUserTimeoutMs?: number): Promise<(ToolDefinition & { pluginName: string })[]> {
   const tools: (ToolDefinition & { pluginName: string })[] = [];
   const names = new Set<string>();
   const grants = createBoundaryGrants();
@@ -138,7 +138,11 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     if (item.loadError) throw new Error(`${item.displayName}：${item.loadError}`);
     const { plugin, metadata } = await loadTool(item.name);
     const config = validateToolConfig(plugin, item.config);
-    const definitions = await plugin.createTools({ ...context, config });
+    // 自动续跑的等待时间只传给提问器，文件边界等审批仍使用原始提问入口。
+    const pluginQuestion = item.name === "askUser" && question && askUserTimeoutMs !== undefined
+      ? { ask: (id, request, signal) => question.ask(id, request, signal, askUserTimeoutMs) } satisfies QuestionContext
+      : question;
+    const definitions = await plugin.createTools({ ...context, config, question: pluginQuestion });
     for (const tool of definitions) {
       if (!tool.name || typeof tool.execute !== "function") throw new Error(t`${item.displayName} 返回了无效的工具`);
       if (names.has(tool.name)) throw new Error(t`工具名称重复：${tool.name}`);

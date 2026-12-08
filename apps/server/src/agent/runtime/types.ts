@@ -1,8 +1,8 @@
-import type { CanvasToolCall, QuestionRequest, ToolCall } from "@toonflow/tools-scaffold/runtime";
+import type { CanvasToolCall, ToolCall } from "@toonflow/tools-scaffold/runtime";
 
 export const canvasProtocolVersion = 1;
 
-export type AgentToolCall = ToolCall & { question?: QuestionRequest & { callId: string } };
+export type AgentToolCall = ToolCall;
 
 export type AgentMention = {
   id: string;
@@ -39,7 +39,7 @@ export type AgentEvent =
   | { type: "compaction"; active: boolean }
   | { type: "tool"; blockId: string; tool: AgentToolCall }
   | ({ type: "canvasCall"; callId: string } & CanvasToolCall)
-  | ({ type: "question"; callId: string; toolCallId: string } & QuestionRequest)
+  | ({ type: "question"; toolCallId: string } & NonNullable<ToolCall["question"]>)
   | { type: "error"; message: string }
   | { type: "session"; file: string; runId: string }
   | { type: "userMessage"; id: string; content?: string; attachments?: { name: string; path: string; mimeType: string }[]; mentions?: AgentMention[] }

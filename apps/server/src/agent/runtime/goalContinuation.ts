@@ -1,3 +1,7 @@
+import { z } from "zod";
+
+export const goalQuestionModeSchema = z.enum(["none", "wait", "timeout"]);
+
 /** Continue one goal in the same Agent session without an arbitrary turn cap. */
 export async function continueGoalUntilFinished(options: {
   isComplete: () => boolean;

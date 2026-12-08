@@ -3,7 +3,7 @@
     <div class="questionHeader">
       <icon-message-question :size="18" />
       <span class="questionTitle">{{ title }}</span>
-      <el-tag size="small" :type="answer && !skipped ? 'success' : 'info'">{{ statusText }}</el-tag>
+      <el-tag size="small" :type="answer && !skipped && !timedOut ? 'success' : 'info'">{{ statusText }}</el-tag>
     </div>
     <template v-if="tool.status === 'error'">
       <p class="questionText">表单暂时未生成，请 AI 重新整理。</p>
@@ -42,6 +42,7 @@
       </div>
     </template>
     <p v-if="question" class="questionText">{{ question }}</p>
+    <p v-if="tool.question?.timeoutMs" class="questionText">{{ tool.question.timeoutMs / 1000 }} 秒内未回答，Agent 将继续推进。</p>
     <form-create v-if="formRules.length" v-model="formValues" v-model:api="formApi" :rule="formRules" :option="formOptions" />
     <template v-else>
       <el-radio-group v-if="options.length" v-model="selected" class="questionOptions" :disabled="submitting" :aria-label="question">
@@ -172,10 +173,11 @@ const topLevelCustomValue = computed(() => customChoice(options.value));
 const toolResult = computed(() => {
   if (props.tool.status !== "success" || !props.tool.result) return;
   try {
-    return JSON.parse(props.tool.result) as { answer?: unknown; skipped?: boolean };
+    return JSON.parse(props.tool.result) as { answer?: unknown; skipped?: boolean; timedOut?: boolean };
   } catch { return; }
 });
 const skipped = computed(() => submittedSkipped.value || toolResult.value?.skipped === true);
+const timedOut = computed(() => toolResult.value?.timedOut === true);
 const answer = computed(() => {
   if (submittedAnswer.value) return submittedAnswer.value;
   if (props.tool.status !== "success") return "";
@@ -218,6 +220,7 @@ function buildFormAnswer(): Record<string, unknown> | null {
 }
 const statusText = computed(() => {
   if (props.tool.status === "error") return "待重新生成";
+  if (timedOut.value) return "已超时";
   if (skipped.value) return "已跳过";
   if (answer.value) return "已回答";
   if (props.tool.status === "interrupted") return "已停止";

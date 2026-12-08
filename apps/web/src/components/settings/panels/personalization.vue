@@ -5,6 +5,15 @@
       <el-input-number id="compactionPercent" :modelValue="Number(settings.compactionPercent ?? 80)"
         :min="1" :max="100" :precision="0" :disabled="savingThreshold" @change="setThreshold" />
     </section>
+    <section class="settingSection" aria-labelledby="goalQuestionTitle">
+      <h3 id="goalQuestionTitle">目标模式提问方式</h3>
+      <el-select class="goalQuestionSelect" aria-labelledby="goalQuestionTitle"
+        :modelValue="settings.goalQuestionMode ?? 'none'" :disabled="savingGoalQuestionMode" @change="setGoalQuestionMode">
+        <el-option label="不提问" value="none" />
+        <el-option label="提问并等待回复" value="wait" />
+        <el-option label="提问，60 秒未回复后自行继续" value="timeout" />
+      </el-select>
+    </section>
     <section class="settingSection" aria-labelledby="instructionsTitle">
       <div class="settingInfo">
         <h3 id="instructionsTitle">MangaFlow 说明</h3>
@@ -262,6 +271,18 @@ async function saveDocument(document: DocumentState, name: "agents" | "memory") 
   }
 }
 
+const savingGoalQuestionMode = ref(false);
+async function setGoalQuestionMode(value: "none" | "wait" | "timeout") {
+  savingGoalQuestionMode.value = true;
+  try {
+    await saveSettings(() => ({ goalQuestionMode: value }));
+  } catch (error) {
+    ElMessage.error(errorMessage(error));
+  } finally {
+    savingGoalQuestionMode.value = false;
+  }
+}
+
 const savingThreshold = ref(false);
 async function setThreshold(value: number | undefined) {
   if (!Number.isInteger(value) || savingThreshold.value) return;
@@ -372,6 +393,8 @@ onActivated(refreshDocument);
     flex-direction: column;
     min-width: 0;
     gap: 12px;
+
+    .goalQuestionSelect { width: min(100%, 300px); }
 
     h3,
     h4 {

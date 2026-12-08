@@ -2,6 +2,7 @@ import { reactive, type Ref } from "vue";
 import { throttle } from "lodash-es";
 import type { AgentEvent } from "@toonflow/server/agent/types";
 import type { AgentMessage, AgentMessagePart } from "./types";
+import { notifyPendingQuestion } from "@/lib/questionNotification";
 
 export async function* readAgentEvents<T extends { type: string; message?: string } = AgentEvent>(response: Response, signal: AbortSignal,
   onChunk?: () => void) {
@@ -63,6 +64,7 @@ export function createReplyStream(reply: AgentMessage) {
       const part = parts.find(part => part.type === "tool" && part.tool.id === event.toolCallId);
       if (part?.type !== "tool") throw new Error("提问缺少对应的工具调用");
       part.tool.question = { callId: event.callId, title: event.title, question: event.question, options: event.options, fields: event.fields, timeoutMs: event.timeoutMs };
+      notifyPendingQuestion(event.callId, event.timeoutMs);
       return;
     }
     if (event.type === "tool") {

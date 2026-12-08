@@ -35,6 +35,7 @@ export type updateSnapshot = {
 
 export interface DesktopRuntime {
   openUrl(url: string): void;
+  showQuestionNotification(title: string, body: string): void;
   showItemInFolder(path: string): void;
   openPath(path: string): boolean;
   readClipboardText(): string | null;

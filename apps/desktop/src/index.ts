@@ -259,6 +259,7 @@ async function start() {
     let isShowing = false;
     app.locals.desktop = {
       openUrl,
+      showQuestionNotification(title, body) { Utils.showNotification({ title, body, silent: false }); },
       showItemInFolder: Utils.showItemInFolder,
       openPath: Utils.openPath,
       readClipboardText: Utils.clipboardReadText,

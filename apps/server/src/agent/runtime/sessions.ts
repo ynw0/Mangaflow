@@ -9,7 +9,7 @@ import conf from "@/utils/conf";
 import { providerSchema, getModelLimits } from "@/utils/ai";
 import { lockWorkspaceFiles, resolveWorkspacePath, writeWorkspaceFile } from "@/utils/workspace/files";
 import { getReadableFileMimeType } from "@/lib/documentFormats";
-import { enqueueAgentGuidance } from "@/agent/runtime/steering";
+import { enqueueAgentGuidance, enqueueHeldGuidance } from "@/agent/runtime/steering";
 
 export const goalContinueMark = "[[goal-continue]]";
 
@@ -31,6 +31,8 @@ export type ActiveAgentSession = {
   entryOffset: number; tools: Map<string, AgentToolCall>;
   /** 同一 in-flight 请求只投递一次，旧任务不可被引导请求取消。 */
   steeringRequests: Map<string, Promise<void>>;
+  /** 会话仍在运行、但当前不在模型轮次时收下的引导，等下一轮再送入。 */
+  pendingGuidance: { requestId: string; prompt: string }[];
   abort(): Promise<void>;
 };
 type SessionMessage = {
@@ -58,7 +60,11 @@ export async function steerActiveAgentSession(path: string, input: { prompt: str
   if (active.runId !== input.runId) {
     throw Object.assign(new Error("目标运行已结束，请重新确认要引导的任务"), { status: 409 });
   }
-  const queued = await enqueueAgentGuidance(active.session, active.steeringRequests, input);
+  // 压缩、目标模式轮次间隙和等待生成时，SDK 会话仍在，但 isStreaming 为 false。
+  // 这时不能调用 sendUserMessage，否则会另起一轮并和当前运行器打架。
+  const queued = active.session?.isStreaming
+    ? await enqueueAgentGuidance(active.session, active.steeringRequests, input)
+    : enqueueHeldGuidance(active.pendingGuidance, active.steeringRequests, input);
   return { ...queued, waitingForAnswer: hasPendingAgentQuestion(active) };
 }
 

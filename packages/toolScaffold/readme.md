@@ -70,5 +70,6 @@ ffmpeg.ffprobe("assets/first.mp4", (error, data) => {
 - `workspace`：工作区读取、写入、编辑和目录列表，可开启只读模式。
 - `webSearch`：默认使用免密钥的 DuckDuckGo，可配置切换 DeepSeek 或 Tavily 并填写对应密钥；支持设置结果数量和超时。
 - `webFetch`：使用 Bun 原生 fetch 读取网页，可设置超时与正文长度；最多 5 次重定向和 2 MiB 响应正文，不预判 DNS 公网地址，兼容 Fake-IP，网络隔离由部署环境负责。
+- `terminal`：通过宿主注入的 bash / PowerShell 工具在本机执行命令。默认每条命令先询问；可改为自动执行。`background: true` 用于启动 ComfyUI 等长驻程序。
 
 工具插件是可信的服务端代码，导入后拥有服务器进程权限，**不是沙箱**。`context.resolvePath` 等方法限制现有工作区工具的行为，不能阻止第三方插件自行调用系统 API。仅安装可信来源的工具文件。

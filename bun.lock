@@ -741,6 +741,17 @@
         "@toonflow/tools-scaffold": "workspace:*",
       },
     },
+    "packages/tools/terminal": {
+      "name": "@toonflow/tool-terminal",
+      "version": "2.0.0",
+      "dependencies": {
+        "@toonflow/file": "workspace:*",
+        "zod": "^4.6.2",
+      },
+      "devDependencies": {
+        "@toonflow/tools-scaffold": "workspace:*",
+      },
+    },
     "packages/tools/webFetch": {
       "name": "@toonflow/tool-web-fetch",
       "version": "2.0.0",
@@ -775,9 +786,9 @@
     },
   },
   "patchedDependencies": {
-    "@earendil-works/pi-agent-core@0.85.1": "patches/piAgentCompaction.patch",
-    "@earendil-works/pi-coding-agent@0.85.1": "patches/piCodingCompaction.patch",
     "@vue-flow/core@1.48.2": "patches/vueFlowCore.patch",
+    "@earendil-works/pi-coding-agent@0.85.1": "patches/piCodingCompaction.patch",
+    "@earendil-works/pi-agent-core@0.85.1": "patches/piAgentCompaction.patch",
   },
   "packages": {
     "@a2a-js/sdk": ["@a2a-js/sdk@1.2.0", "https://registry.npmmirror.com/@a2a-js/sdk/-/sdk-1.2.0.tgz", { "dependencies": { "jose": "^6.2.3" }, "peerDependencies": { "@bufbuild/protobuf": "^2.10.2", "@grpc/grpc-js": "^1.11.0", "express": "^4.21.2 || ^5.1.0" }, "optionalPeers": ["@bufbuild/protobuf", "@grpc/grpc-js", "express"] }, "sha512-zxjvBrxhPV4J/RN8QTbsYaUIu9Y9RvmR06IP5o42UdJX42A9I0m1StGVvqrcCQ3bdu3SzWHPm5CeC2FNHARvkw=="],
@@ -1417,6 +1428,8 @@
     "@toonflow/tool-media-generation": ["@toonflow/tool-media-generation@workspace:packages/tools/mediaGeneration"],
 
     "@toonflow/tool-skill-operator": ["@toonflow/tool-skill-operator@workspace:packages/tools/skillOperator"],
+
+    "@toonflow/tool-terminal": ["@toonflow/tool-terminal@workspace:packages/tools/terminal"],
 
     "@toonflow/tool-web-fetch": ["@toonflow/tool-web-fetch@workspace:packages/tools/webFetch"],
 

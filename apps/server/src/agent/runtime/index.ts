@@ -199,6 +199,7 @@ export async function run(
     const active: ActiveAgentSession = {
       runId: crypto.randomUUID(), history, send, tools: liveTools,
       steeringRequests: new Map<string, Promise<void>>(),
+      pendingGuidance: [],
       entryOffset: history.getEntries().length,
       abort: () => { controller.abort(); onCancel?.(); return finished.promise; },
     };
@@ -305,9 +306,21 @@ export async function run(
     });
     configureAgentRequests(session, undefined, thinkingLevel);
     active.session = session;
+    let turnStarted = false;
+    async function flushHeldGuidance() {
+      while (active.pendingGuidance.length) {
+        signal?.throwIfAborted();
+        const item = active.pendingGuidance.shift()!;
+        await compactHistory(percent, session, history, send);
+        await session.prompt(item.prompt, { expandPromptTemplates: false });
+      }
+    }
     async function promptSession(text: string, expandPromptTemplates = true) {
       await compactHistory(percent, session, history, send);
+      if (turnStarted) await flushHeldGuidance();
+      turnStarted = true;
       await session.prompt(text, { expandPromptTemplates });
+      await flushHeldGuidance();
     }
 
     const streamFunction = session.agent.streamFunction;
@@ -601,6 +614,10 @@ export async function run(
         const pending = session.clearQueue();
         for (const content of [...pending.steering, ...pending.followUp]) {
           history.appendMessage({ role: "user", content, timestamp: Date.now() });
+          sendUserMessage();
+        }
+        for (const item of active.pendingGuidance.splice(0)) {
+          history.appendMessage({ role: "user", content: item.prompt, timestamp: Date.now() });
           sendUserMessage();
         }
         sendUserMessage();

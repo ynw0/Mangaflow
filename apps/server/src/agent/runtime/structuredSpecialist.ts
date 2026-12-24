@@ -63,7 +63,7 @@ export async function runStructuredSpecialist<T>(options: SubAgentModel & {
   const release = lockWorkspaceFiles([path]);
   const unregister = registerAgentSession(path, {
     runId: crypto.randomUUID(), history, entryOffset: history.getEntries().length, send: sendChild,
-    tools: new Map(), steeringRequests: new Map(),
+    tools: new Map(), steeringRequests: new Map(), pendingGuidance: [],
     abort: () => { controller.abort(); return finished.promise; },
   });
 

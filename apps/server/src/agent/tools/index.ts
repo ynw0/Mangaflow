@@ -9,6 +9,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { access, constants, copyFile, lstat, mkdir, readFile, readdir, rm, rmdir, stat, unlink, withFileAccess } from "@toonflow/file";
 import {
   defineTool, createReadToolDefinition, createWriteToolDefinition, createEditToolDefinition, createLsToolDefinition,
+  createBashToolDefinition, createPowerShellToolDefinition,
   detectSupportedImageMimeTypeFromFile, type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import type { CanvasContext, QuestionContext, ToolContext, ToolFiles } from "@toonflow/tools-scaffold/runtime";
@@ -111,6 +112,7 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
     } : undefined,
     sdk: {
       defineTool, createWriteToolDefinition, createEditToolDefinition, createLsToolDefinition,
+      createBashToolDefinition, createPowerShellToolDefinition,
       createReadToolDefinition: (directory, options) => {
         const operations = options?.operations ?? {
           readFile: (path: string) => files.readFile(path, true),

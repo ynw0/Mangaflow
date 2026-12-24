@@ -466,7 +466,8 @@ export interface ToolContext {
   writeFile(path: string, content: string): Promise<void>;
   sdk: Pick<typeof import("@earendil-works/pi-coding-agent"),
     "defineTool" | "createReadToolDefinition" | "createWriteToolDefinition" |
-    "createEditToolDefinition" | "createLsToolDefinition" | "detectSupportedImageMimeTypeFromFile">;
+    "createEditToolDefinition" | "createLsToolDefinition" | "createBashToolDefinition" |
+    "createPowerShellToolDefinition" | "detectSupportedImageMimeTypeFromFile">;
 }
 
 export interface ToolPlugin {

@@ -35,3 +35,23 @@ export async function enqueueAgentGuidance(
     throw error;
   }
 }
+
+/** 运行器仍占用会话、但 SDK 尚未进入 streaming 时，先收下引导。 */
+export function enqueueHeldGuidance(
+  pending: { requestId: string; prompt: string }[],
+  requests: Map<string, Promise<void>>,
+  input: { requestId: string; prompt: string },
+) {
+  if (requests.has(input.requestId)) {
+    return { status: "queued" as const, requestId: input.requestId, duplicate: true };
+  }
+  if (requests.size >= 128) {
+    throw Object.assign(new Error("当前会话已接收过多条引导，请在新一轮对话中继续"), { status: 429 });
+  }
+  if (pending.length >= 16) {
+    throw Object.assign(new Error("待处理引导已达上限，请让 Agent 先处理已有消息"), { status: 429 });
+  }
+  pending.push({ requestId: input.requestId, prompt: input.prompt });
+  requests.set(input.requestId, Promise.resolve());
+  return { status: "queued" as const, requestId: input.requestId, duplicate: false };
+}

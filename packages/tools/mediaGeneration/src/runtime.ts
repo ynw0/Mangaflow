@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { h3OptionsSchema, videoQcContractSchema } from "@toonflow/tools-scaffold/runtime";
+import { h3FastOptionsSchema, h3OptionsSchema, videoQcContractSchema } from "@toonflow/tools-scaffold/runtime";
 
 export type { MediaModel, MediaReference, MediaGenerationRequest, GeneratedMedia, MediaContext } from "@toonflow/tools-scaffold/runtime";
 
@@ -98,6 +98,7 @@ export const videoGenerationSchema = z.strictObject({
   checkpointName: z.string().trim().min(1).max(512).regex(/^[^\x00-\x1f]+$/)
     .describe("支持更换权重的 H3 工作流使用，填写当前 ComfyUI 返回的完整文件名").optional(),
   h3Options: h3OptionsSchema.optional(),
+  h3FastOptions: h3FastOptionsSchema.optional(),
   qcOverride: qcOverrideSchema.optional(),
   qcModelCallAllowed: z.boolean().optional(),
   generateAudio: z.boolean().optional(),

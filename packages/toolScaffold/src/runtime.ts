@@ -72,6 +72,28 @@ export interface CanvasContext extends CanvasInfo {
 }
 
 /** 新字段省略时保留原工作流。附加 LoRA 按列表顺序连接。 */
+export const h3FastOptionsSchema = z.strictObject({
+  solEnabled: z.boolean().optional(),
+  solTau: z.number().finite().min(0).max(10).optional(),
+  solMinTokens: z.number().int().min(1).max(1_000_000).optional(),
+  solStrict: z.boolean().optional(),
+  solThreshType: z.enum(["diag", "exact"]).optional(),
+  solInt8Qk: z.boolean().optional(),
+  solInt8Pv: z.boolean().optional(),
+  solSinkConditioning: z.enum(["exact_kv", "exact_kv_and_rows", "off"]).optional(),
+  solDenseBlocks: z.string().max(256).regex(/^[0-9,\-\s]*$/).optional(),
+  fusedEnabled: z.boolean().optional(),
+  chunkEnabled: z.boolean().optional(),
+  chunkCount: z.number().int().min(1).max(64).optional(),
+  chunkMinTokens: z.number().int().min(1).max(1_000_000).optional(),
+  easyCacheThreshold: z.number().finite().min(0).max(3).optional(),
+  easyCacheStart: z.number().finite().min(0).max(1).optional(),
+  easyCacheEnd: z.number().finite().min(0).max(1).optional(),
+  easyCacheVerbose: z.boolean().optional(),
+});
+export type H3FastOptions = z.infer<typeof h3FastOptionsSchema>;
+export type H3FastCapability = Required<H3FastOptions>;
+
 export const h3OptionsSchema = z.strictObject({
   loraStrength: z.number().finite().min(0.01).max(2).optional(),
   extraLoras: z.array(z.strictObject({
@@ -114,6 +136,7 @@ export interface MediaModel {
   lora?: { defaultName: string };
   checkpoint?: { defaultName: string };
   h3Advanced?: H3AdvancedCapability;
+  h3Fast?: H3FastCapability;
   references?: { image: number; video: number; audio: number };
   imageSizes?: string[];
   imageRatios?: string[];
@@ -201,6 +224,7 @@ export interface MediaGenerationRequest {
   loraName?: string;
   checkpointName?: string;
   h3Options?: H3Options;
+  h3FastOptions?: H3FastOptions;
   qcOverride?: NodeQcOverride;
   /** MCP 入口注入；false 时禁止提交未经授权的自动专用 QC。 */
   qcModelCallAllowed?: boolean;

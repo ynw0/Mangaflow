@@ -11,7 +11,7 @@ describe("废弃工作流与旧画布兼容", () => {
   });
   test("旧 Gemma 工作流不再列出，现有及自定义工作流不受影响", () => {
     for (const id of ["qc/gemma4E2b", "qc/gemma4E4b", "qc/gemma4_12B"]) expect(isRetiredWorkflowId(id)).toBe(true);
-    for (const id of ["qc/gemma4", unifiedH3WorkflowId, "video/h3_ref2va_1080p", "video/h3_flf_repair", "video/my_h3", "video/h3_erca_16x9_custom", "image/qwenImage21T2i"]) {
+    for (const id of ["qc/gemma4", unifiedH3WorkflowId, "video/h3_ref2va_fast", "video/h3_ref2va_1080p", "video/h3_flf_repair", "video/my_h3", "video/h3_erca_16x9_custom", "image/qwenImage21T2i"]) {
       expect(isRetiredWorkflowId(id)).toBe(false);
       expect(canonicalVideoWorkflowId(id)).toBe(id);
     }

@@ -137,6 +137,7 @@
             v-model:loraName="data.loraName"
             v-model:manualAccelerationLoras="data.manualAccelerationLoras"
             v-model:h3Options="data.h3Options"
+            v-model:h3FastOptions="data.h3FastOptions"
             :samplerChoices="samplerChoices"
             :schedulerChoices="schedulerChoices"
             :advancedError="advancedError"
@@ -193,7 +194,7 @@ import { computed, inject, nextTick, onMounted, onScopeDispose, ref, watch } fro
 import { shotVideoBaseName, versionedShotBaseName, type ShotVideoContext } from "@toonflow/node-shared/mediaFileName";
 import { ElButton, ElCard, ElSelect, ElOption, ElOptionGroup, ElLoading, ElDropdown, ElDropdownMenu, ElDropdownItem, ElMessageBox } from "element-plus";
 import { IconCameraAi, IconSparkles, IconArrowUp, IconPlayerStop, IconTransfer, IconMusic, IconLayersSubtract, IconScissors, IconPhotoScan, IconPlayerSkipBack, IconPlayerSkipForward } from "@tabler/icons-vue";
-import { nodeSkeleton, nodeTools, useNode, z, h3OptionsSchema, videoQcContractSchema, type NodeMediaModel, type NodeVideoRequest, type NodeHandle } from "@toonflow/nodes-scaffold/runtime";
+import { nodeSkeleton, nodeTools, useNode, z, h3FastOptionsSchema, h3OptionsSchema, videoQcContractSchema, type NodeMediaModel, type NodeVideoRequest, type NodeHandle } from "@toonflow/nodes-scaffold/runtime";
 import { groupNodeModels } from "@toonflow/node-shared/groupNodeModels";
 import revealFileButton from "@toonflow/node-shared/revealFileButton";
 import { showNodeError } from "@toonflow/node-shared/showNodeError";
@@ -224,7 +225,7 @@ const videoContext = inject<(() => ShotVideoContext) | undefined>("shotVideoName
 type PromptModel = NonNullable<InstanceType<typeof promptInput>["$props"]["modelValue"]>;
 type SeedMode = "fixed" | "random" | "last";
 const defaultSeed = 519111680057095;
-const data = computed(() => node.data as { prompt: string; promptZh: string; qcContract?: NodeVideoRequest["qcContract"]; promptModel: PromptModel; model: string; duration?: number; resolution: string; megapixels?: number; upscale?: number; firstPassSteps?: number; secondPassSteps?: number; steps?: number; sampler?: string; scheduler?: string; scaleOutput?: boolean; outputFirstPass: boolean; loraName?: string; manualAccelerationLoras?: string[]; checkpointEvidence?: { model: string; name: string; kind: "standard" | "fused" }; checkpointName?: string; h3Options?: NodeVideoRequest["h3Options"]; qcOverride?: NodeVideoRequest["qcOverride"]; ratio: string; mode: string; generateAudio: boolean; seed: number; seedMode: SeedMode; lastSeed?: number; activeGenerationRequest?: Omit<NodeVideoRequest, "directory">; lastGenerationId?: string });
+const data = computed(() => node.data as { prompt: string; promptZh: string; qcContract?: NodeVideoRequest["qcContract"]; promptModel: PromptModel; model: string; duration?: number; resolution: string; megapixels?: number; upscale?: number; firstPassSteps?: number; secondPassSteps?: number; steps?: number; sampler?: string; scheduler?: string; scaleOutput?: boolean; outputFirstPass: boolean; loraName?: string; manualAccelerationLoras?: string[]; checkpointEvidence?: { model: string; name: string; kind: "standard" | "fused" }; checkpointName?: string; h3Options?: NodeVideoRequest["h3Options"]; h3FastOptions?: NodeVideoRequest["h3FastOptions"]; qcOverride?: NodeVideoRequest["qcOverride"]; ratio: string; mode: string; generateAudio: boolean; seed: number; seedMode: SeedMode; lastSeed?: number; activeGenerationRequest?: Omit<NodeVideoRequest, "directory">; lastGenerationId?: string });
 data.value.prompt ??= "";
 data.value.promptZh ??= "";
 data.value.promptModel ??= [];
@@ -473,6 +474,7 @@ watch(() => data.value.model, (current, previous) => {
     data.value.manualAccelerationLoras = undefined;
     data.value.checkpointName = undefined;
     data.value.h3Options = undefined;
+    data.value.h3FastOptions = undefined;
   }
   choicesController?.abort();
   choicesController = undefined;
@@ -519,6 +521,7 @@ const generationInput = computed<Omit<NodeVideoRequest, "directory"> | undefined
     loraName: choice.lora ? (data.value.loraName ?? choice.lora.defaultName) : undefined,
     checkpointName: choice.checkpoint ? data.value.checkpointName : undefined,
     h3Options: choice.h3Advanced ? data.value.h3Options : undefined,
+    h3FastOptions: choice.h3Fast ? data.value.h3FastOptions : undefined,
     qcOverride: data.value.qcOverride,
     ratio: data.value.ratio,
     generateAudio: choice.audio === "optional" ? data.value.generateAudio : choice.audio,
@@ -953,6 +956,7 @@ function getConfig() {
       manualAccelerationLoras: selectedModel.value?.h3Advanced ? (data.value.manualAccelerationLoras ?? []) : undefined,
       checkpointName: selectedModel.value?.checkpoint ? (data.value.checkpointName ?? selectedModel.value.checkpoint.defaultName) : undefined,
       h3Options: selectedModel.value?.h3Advanced ? data.value.h3Options : undefined,
+      h3FastOptions: selectedModel.value?.h3Fast ? data.value.h3FastOptions : undefined,
       ratio: data.value.ratio,
       mode: selectedMode.value,
       generateAudio: data.value.generateAudio,
@@ -1017,7 +1021,7 @@ nodeTools.register({
 
 nodeTools.register({
   name: "getConfig",
-  description: "读取视频节点的配置、工作流能力、画幅比例及适用的生成模式。manualAccelerationLoras 记录该节点长期保存的手动加速 LoRA 标记，候选文件必须来自已安装的 loraChoices；标记为加速 LoRA 并不代表一定兼容。refreshComfyChoices=true 时，向当前 ComfyUI 查询可用的 checkpointChoices 和 loraChoices，不启动主机。双阶段采样工作流的 sampling 返回百万像素、放大倍率及两个采样阶段的步数。单次采样工作流返回 steps、sampler、scheduler，supportsScaleOutput 表示可开关 1080P 输出。h3Advanced 返回高级设置支持的功能和默认值，samplerChoices 和 schedulerChoices 是远端实际返回的可用选项。qcChoices 返回系统已启用的质检模型；refreshQcChoices=true 时只查询已经安装的模型权重，不启动主机。",
+  description: "读取视频节点的配置、工作流能力、画幅比例及适用的生成模式。manualAccelerationLoras 记录该节点长期保存的手动加速 LoRA 标记，候选文件必须来自已安装的 loraChoices；标记为加速 LoRA 并不代表一定兼容。refreshComfyChoices=true 时，向当前 ComfyUI 查询可用的 checkpointChoices 和 loraChoices，不启动主机。双阶段采样工作流的 sampling 返回百万像素、放大倍率及两个采样阶段的步数。单次采样工作流返回 steps、sampler、scheduler，supportsScaleOutput 表示可开关 1080P 输出。h3Advanced 返回高级设置支持的功能和默认值，h3Fast 返回 Fast 加速参数默认值，samplerChoices 和 schedulerChoices 是远端实际返回的可用选项。qcChoices 返回系统已启用的质检模型；refreshQcChoices=true 时只查询已经安装的模型权重，不启动主机。",
   parameters: z.strictObject({ refreshComfyChoices: z.boolean().optional(), refreshQcChoices: z.boolean().optional() }),
   async execute(args, { signal }) {
     signal?.throwIfAborted();
@@ -1031,7 +1035,7 @@ nodeTools.register({
 
 nodeTools.register({
   name: "setConfig",
-  description: "修改视频节点配置。选择工作流时，必须同时提供 providerId 和 modelId。支持更换 H3 权重时，checkpointName 使用 getConfig({refreshComfyChoices:true}) 返回的文件名，传入 null 时恢复工作流的默认值。loraName 为空字符串关闭加速 LoRA。manualAccelerationLoras 可设置手动标记的已安装加速 LoRA 文件名数组（最多32个）；先 getConfig(refreshComfyChoices=true) 获取 loraChoices，标记为加速 LoRA 不代表 PDD、PTD、HyperFlow 等特殊方案可以直接运行。h3Options 用于整体替换可选的高级设置，包括：loraStrength、extraLoras（有序数组，每项 name/strength，最多3个）、sampler、scheduler、videoShift、audioShift、samplingMode（split 分段或 independent 独立双采）、secondPassDenoise（仅独立双采，默认0.25）、secondPassLoras（仅独立双采，省略沿用一采全部 LoRA，[] 关闭全部，非空有序数组单独加载最多3个 name/strength）、secondPassSampler、secondPassScheduler（仅独立双采，省略沿用一采）；局部修改须保留 getConfig 返回的其余 h3Options；省略 samplingMode 保留旧版分段采样；null 恢复高级参数默认值。单次采样工作流用 steps、sampler、scheduler 和 scaleOutput；sampler 或 scheduler 传 null 恢复工作流默认值。没有放大倍率时不要传 upscale，没有 h3Advanced 时不要传 h3Options。只使用实际发现的文件和采样选项，不擅自更换已选模型。qcOverride=null 时使用系统默认设置；mode=off 时关闭自动质检；mode=custom 时使用指定的质检策略，模型 ID 从 getConfig.qcChoices 中选择。mode 使用返回的原始字符串或数组，须匹配当前引用。不修改提示词、不启动生成。",
+  description: "修改视频节点配置。选择工作流时，必须同时提供 providerId 和 modelId。支持更换 H3 权重时，checkpointName 使用 getConfig({refreshComfyChoices:true}) 返回的文件名，传入 null 时恢复工作流的默认值。loraName 为空字符串关闭加速 LoRA。manualAccelerationLoras 可设置手动标记的已安装加速 LoRA 文件名数组（最多32个）；先 getConfig(refreshComfyChoices=true) 获取 loraChoices，标记为加速 LoRA 不代表 PDD、PTD、HyperFlow 等特殊方案可以直接运行。h3Options 用于整体替换可选的高级设置，包括：loraStrength、extraLoras（有序数组，每项 name/strength，最多3个）、sampler、scheduler、videoShift、audioShift、samplingMode（split 分段或 independent 独立双采）、secondPassDenoise（仅独立双采，默认0.25）、secondPassLoras（仅独立双采，省略沿用一采全部 LoRA，[] 关闭全部，非空有序数组单独加载最多3个 name/strength）、secondPassSampler、secondPassScheduler（仅独立双采，省略沿用一采）；局部修改须保留 getConfig 返回的其余 h3Options；省略 samplingMode 保留旧版分段采样；null 恢复高级参数默认值。单次采样工作流用 steps、sampler、scheduler 和 scaleOutput；sampler 或 scheduler 传 null 恢复工作流默认值。没有放大倍率时不要传 upscale，没有 h3Advanced 时不要传 h3Options，没有 h3Fast 时不要传 h3FastOptions。h3FastOptions 用于整体替换 Fast 加速参数；null 恢复工作流默认值。只使用实际发现的文件和采样选项，不擅自更换已选模型。qcOverride=null 时使用系统默认设置；mode=off 时关闭自动质检；mode=custom 时使用指定的质检策略，模型 ID 从 getConfig.qcChoices 中选择。mode 使用返回的原始字符串或数组，须匹配当前引用。不修改提示词、不启动生成。",
   parameters: z.strictObject({
     providerId: z.string().min(1).optional(),
     modelId: z.string().min(1).optional(),
@@ -1050,6 +1054,7 @@ nodeTools.register({
     manualAccelerationLoras: z.array(z.string().trim().min(1).max(512).regex(/^[^\x00-\x1f]+$/)).max(32).optional(),
     checkpointName: z.string().trim().min(1).max(512).regex(/^[^\x00-\x1f]+$/).nullable().optional(),
     h3Options: h3OptionsSchema.nullable().optional(),
+    h3FastOptions: h3FastOptionsSchema.nullable().optional(),
     qcOverride: qcOverrideSchema.nullable().optional(),
     ratio: z.enum(ratioOptions).optional(),
     mode: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]).optional(),
@@ -1081,6 +1086,7 @@ nodeTools.register({
     if (args.loraName !== undefined && !choice.lora) throw new Error("当前工作流不支持选择 LoRA");
     if (args.checkpointName !== undefined && !choice.checkpoint) throw new Error("当前工作流不支持更换视频模型权重");
     if (args.h3Options != null && !choice.h3Advanced) throw new Error("当前工作流不支持高级采样或多 LoRA");
+    if (args.h3FastOptions != null && !choice.h3Fast) throw new Error("当前工作流不支持 H3 Fast 加速参数");
     if (args.manualAccelerationLoras !== undefined) {
       if (!choice.h3Advanced) throw new Error("当前工作流不支持手动标记加速 LoRA");
       if (args.manualAccelerationLoras.length) {
@@ -1182,6 +1188,7 @@ nodeTools.register({
     else if (!sameModel) data.value.manualAccelerationLoras = undefined;
     if (args.checkpointName !== undefined) data.value.checkpointName = args.checkpointName ?? undefined;
     if (args.h3Options !== undefined) data.value.h3Options = args.h3Options ?? undefined;
+    if (args.h3FastOptions !== undefined) data.value.h3FastOptions = args.h3FastOptions ?? undefined;
     if (args.loraName === "" && data.value.h3Options?.loraStrength !== undefined) {
       const { loraStrength: _strength, ...rest } = data.value.h3Options;
       data.value.h3Options = Object.keys(rest).length ? rest : undefined;

@@ -5,6 +5,10 @@
   "type": "module",
   "exports": {
     "./upscaleTiles": "./src/upscaleTiles.ts",
+    "./imageUpscaleEditor": "./src/components/imageUpscaleEditor.vue",
+    "./handPose": "./src/handPose.ts",
+    "./materialNormals": "./src/materialNormals.ts",
+    "./imageParts": "./src/imageParts.ts",
     "./imageInpaint": "./src/imageInpaint.ts",
     "./imagePanorama": "./src/components/imagePanorama.vue",
     "./imageLighting": "./src/components/imageLighting.vue",
@@ -25,7 +29,8 @@
   },
   "dependencies": {
     "three": "0.184.0",
-    "@tabler/icons-vue": "^3.46.0"
+    "@tabler/icons-vue": "^3.46.0",
+    "@toonflow/plugin-server": "workspace:*"
   },
   "devDependencies": {
     "@toonflow/node-shared": "workspace:*",

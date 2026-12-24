@@ -33,6 +33,7 @@
     "@earendil-works/pi-coding-agent": "^0.85.1",
     "@firecrawl/anydoc": "0.2.4",
     "@firecrawl/anydoc-wasm": "0.2.4",
+    "@silvia-odwyer/photon-node": "0.3.4",
     "@toonflow/contracts": "workspace:*",
     "@toonflow/ffmpeg": "workspace:*",
     "@toonflow/node-audio": "workspace:*",

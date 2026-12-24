@@ -54,6 +54,7 @@
         "@earendil-works/pi-coding-agent": "^0.85.1",
         "@firecrawl/anydoc": "0.2.4",
         "@firecrawl/anydoc-wasm": "0.2.4",
+        "@silvia-odwyer/photon-node": "0.3.4",
         "@toonflow/contracts": "workspace:*",
         "@toonflow/ffmpeg": "workspace:*",
         "@toonflow/file": "workspace:*",
@@ -141,6 +142,7 @@
         "dockview-vue": "5.2.0",
         "dompurify": "3.4.16",
         "element-plus": "^2.14.5",
+        "eventsource-parser": "3.1.1",
         "jsqr": "1.4.0",
         "lodash-es": "^4.18.1",
         "marked": "18.0.13",
@@ -647,6 +649,7 @@
       },
       "devDependencies": {
         "@toonflow/ffmpeg": "workspace:*",
+        "@toonflow/node-image": "workspace:*",
         "@toonflow/node-shared": "workspace:*",
         "@toonflow/nodes-scaffold": "workspace:*",
         "typescript": "~6.0.3",

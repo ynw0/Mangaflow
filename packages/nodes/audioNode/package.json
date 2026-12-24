@@ -19,7 +19,9 @@
     "element-plus": "^2.14.5"
   },
   "dependencies": {
-    "@tabler/icons-vue": "^3.46.0"
+    "@tabler/icons-vue": "^3.46.0",
+    "@toonflow/plugin-server": "workspace:*",
+    "demucs-web": "1.0.2"
   },
   "devDependencies": {
     "@toonflow/node-shared": "workspace:*",

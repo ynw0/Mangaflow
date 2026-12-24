@@ -7,7 +7,9 @@ export interface WorkspaceFiles {
   read(path: string): Promise<ArrayBuffer>;
   acquireUrl?(path: string, mimeType: string): { url: Promise<string>; release(): void };
   mediaUrl?(path: string): string;
-  readText(path: string): Promise<string>;
+  thumbnailUrl?(path: string, size: number): string;
+  imageSize?(path: string): Promise<{ width: number; height: number }>;
+  readText(path: string, maxBytes?: number, signal?: AbortSignal): Promise<string>;
   readTextSnapshot(path: string): Promise<{ text: string; revision: string; encoding: "utf-8" | "utf-8-bom" | "utf-16le" | "utf-16be" }>;
   writeTextSnapshot(path: string, text: string, snapshot: { revision: string; encoding: "utf-8" | "utf-8-bom" | "utf-16le" | "utf-16be" }): Promise<string>;
   readJson<T = unknown>(path: string): Promise<T>;
@@ -38,9 +40,13 @@ export async function uploadNodeFile(files: WorkspaceFiles, nodeId: string, file
   return path;
 }
 
+export type PickNodeAssets = (nodeId: string, accept: string, multiple?: boolean, signal?: AbortSignal) => Promise<File[]>;
+
 export function useNodeFiles() {
   const createFiles = inject<(() => WorkspaceFiles) | undefined>("workspaceFiles", undefined);
   const retainNodeFiles = inject("retainNodeFiles", false);
+  const pickAsset = inject<((nodeId: string, kind: "image" | "video" | "audio") => Promise<File | undefined>) | undefined>("pickNodeAsset", undefined);
+  const pickAssets = inject<PickNodeAssets | undefined>("pickNodeAssets", undefined);
 
   function getWorkspaceFiles() {
     if (!createFiles) throw new Error("当前画布未提供工作区文件能力");
@@ -93,5 +99,5 @@ export function useNodeFiles() {
     return fileUrl;
   }
 
-  return { getWorkspaceFiles, uploadFile, removeNodeFiles, useFileUrl };
+  return { getWorkspaceFiles, uploadFile, removeNodeFiles, useFileUrl, pickAsset, pickAssets };
 }

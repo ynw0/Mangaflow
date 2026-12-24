@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { readFile } from "@toonflow/file";
+import { lstat, readFile } from "@toonflow/file";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import u from "@/utils";
@@ -18,6 +18,13 @@ export default router.put("/", validateFields({ directory: z.string().min(1).max
   let revision: string | undefined;
   try {
     let bytes = req.body ?? Buffer.alloc(0);
+    const existing = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
+    if (existing?.isDirectory()) {
+      throw Object.assign(new Error("你选中的是文件夹，但这里需要的是文件。请重新选择具体文件。"), { status: 400, code: "EISDIR" });
+    }
     if (req.query.expectedRevision) {
       const previous = await readFile(path).catch(error => {
         if (error.code === "ENOENT") throw Object.assign(new Error("文件已被删除或移动，未覆盖磁盘内容"), { status: 409, code: "ESTALE" });

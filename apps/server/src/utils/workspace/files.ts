@@ -1,9 +1,19 @@
-import { constants, copyFile, cp, lstat, mkdir, rename, renameExclusive, realpath, writeAtomic } from "@toonflow/file";
+import { constants, copyFile, cp, lstat, mkdir, rename, renameExclusive, realpath, stat, writeAtomic } from "@toonflow/file";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import type { Request } from "express";
 import { resolveWorkspace } from "@/utils/workspace";
 
 export async function writeWorkspaceFile(path: string, content: string | Uint8Array, exclusive = false) {
+  // 目标已是文件夹时直接失败，避免 Windows 上 rename 重试后误报成文件占用。
+  if (!exclusive) {
+    const existing = await stat(path).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
+    if (existing?.isDirectory()) {
+      throw Object.assign(new Error("你选中的是文件夹，但这里需要的是文件。请重新选择具体文件。"), { code: "EISDIR", status: 400 });
+    }
+  }
   await writeAtomic(path, content, { exclusive });
 }
 

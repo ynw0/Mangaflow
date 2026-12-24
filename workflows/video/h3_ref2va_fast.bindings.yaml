@@ -1,0 +1,92 @@
+workflow: ./h3_ref2va_fast_api.json
+label: MiniMax H3 Ref2VA Fast
+prompt_format: h3Ref2va
+optional_lora_node: 42
+usage: 16GB HiFi 单次采样 Ref2VA。默认 0.5 百万像素、20 步，加速 LoRA 默认关闭。可改比例、步数、采样器、主模型，以及 Sol-Attention、EasyCache、ChunkFeedForward、FusedModulation。参考最多 9 图、1 视频、3 音频。需安装 16G HiFi 权重与 ComfyUI-sol-attn。
+version: 1
+capabilities:
+  duration_seconds:
+    min: 4
+    max: 15
+bindings:
+- source: prompt
+  target: 40.inputs.prompt
+  kind: value
+- source: seed
+  target: 41.inputs.noise_seed
+  kind: value
+- source: duration
+  target: 6.inputs.value
+  kind: value
+- source: aspect_ratio
+  target: 5.inputs.aspect_ratio
+  kind: value
+  required: false
+- source: megapixels
+  target: 5.inputs.megapixels
+  kind: value
+  required: false
+- source: steps
+  target: 48.inputs.steps
+  kind: value
+  required: false
+- source: sampler
+  target: 47.inputs.sampler_name
+  kind: value
+  required: false
+- source: scheduler
+  target: 48.inputs.scheduler
+  kind: value
+  required: false
+- source: refs.slot1
+  target: 20.inputs.image
+  kind: image
+  required: false
+- source: refs.slot2
+  target: 21.inputs.image
+  kind: image
+  required: false
+- source: refs.slot3
+  target: 22.inputs.image
+  kind: image
+  required: false
+- source: refs.slot4
+  target: 23.inputs.image
+  kind: image
+  required: false
+- source: refs.slot5
+  target: 24.inputs.image
+  kind: image
+  required: false
+- source: refs.slot6
+  target: 25.inputs.image
+  kind: image
+  required: false
+- source: refs.slot7
+  target: 26.inputs.image
+  kind: image
+  required: false
+- source: refs.slot8
+  target: 27.inputs.image
+  kind: image
+  required: false
+- source: refs.slot9
+  target: 28.inputs.image
+  kind: image
+  required: false
+- source: media.video1
+  target: 29.inputs.video
+  kind: video
+  required: false
+- source: media.audio1
+  target: 30.inputs.audio
+  kind: audio
+  required: false
+- source: media.audio2
+  target: 31.inputs.audio
+  kind: audio
+  required: false
+- source: media.audio3
+  target: 32.inputs.audio
+  kind: audio
+  required: false

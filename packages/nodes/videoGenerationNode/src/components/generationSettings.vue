@@ -249,6 +249,79 @@
         </div>
         <div class="sizeHint">选择其他 LoRA 前请确认与 H3 基础模型兼容。</div>
       </div>
+      <div v-if="model?.h3Fast" class="h3Advanced">
+        <div class="sectionLabel">Fast 加速参数</div>
+        <div class="h3AdvancedRow">
+          <span>Sol-Attention</span>
+          <el-switch :model-value="fastValue('solEnabled')" :disabled="disabled" aria-label="启用 Sol-Attention" @change="value => { if (typeof value === 'boolean') patchFast('solEnabled', value) }" />
+        </div>
+        <div class="h3AdvancedRow">
+          <span>Sol tau</span>
+          <el-input-number :model-value="fastValue('solTau')" :disabled="disabled" :min="0" :max="10" :step="0.1" :precision="2" controls-position="right" aria-label="Sol tau" @update:model-value="value => patchFast('solTau', value)" />
+        </div>
+        <div class="h3AdvancedRow">
+          <span>Sol 最小 token</span>
+          <el-input-number :model-value="fastValue('solMinTokens')" :disabled="disabled" :min="1" :max="1000000" :step="1" :precision="0" controls-position="right" aria-label="Sol 最小 token" @update:model-value="value => patchFast('solMinTokens', value)" />
+        </div>
+        <div class="h3AdvancedRow">
+          <span>Sol strict</span>
+          <el-switch :model-value="fastValue('solStrict')" :disabled="disabled" aria-label="Sol strict" @change="value => { if (typeof value === 'boolean') patchFast('solStrict', value) }" />
+        </div>
+        <div class="sectionLabel">Sol 阈值类型</div>
+        <el-select :model-value="fastValue('solThreshType')" :disabled="disabled" :append-to="settingsHost" aria-label="Sol 阈值类型" @change="value => patchFast('solThreshType', value)">
+          <el-option label="diag" value="diag" />
+          <el-option label="exact" value="exact" />
+        </el-select>
+        <div class="h3AdvancedRow">
+          <span>INT8 QK</span>
+          <el-switch :model-value="fastValue('solInt8Qk')" :disabled="disabled" aria-label="INT8 QK" @change="value => { if (typeof value === 'boolean') patchFast('solInt8Qk', value) }" />
+        </div>
+        <div class="h3AdvancedRow">
+          <span>INT8 PV</span>
+          <el-switch :model-value="fastValue('solInt8Pv')" :disabled="disabled" aria-label="INT8 PV" @change="value => { if (typeof value === 'boolean') patchFast('solInt8Pv', value) }" />
+        </div>
+        <div class="sectionLabel">条件保护</div>
+        <el-select :model-value="fastValue('solSinkConditioning')" :disabled="disabled" :append-to="settingsHost" aria-label="条件保护" @change="value => patchFast('solSinkConditioning', value)">
+          <el-option label="exact_kv" value="exact_kv" />
+          <el-option label="exact_kv_and_rows" value="exact_kv_and_rows" />
+          <el-option label="off" value="off" />
+        </el-select>
+        <div class="sectionLabel">保持稠密的块</div>
+        <el-input :model-value="fastValue('solDenseBlocks')" :disabled="disabled" placeholder="例如 0-2,-1，留空表示全部稀疏" aria-label="保持稠密的块" @update:model-value="value => patchFast('solDenseBlocks', value)" />
+        <div class="h3AdvancedRow">
+          <span>融合调制</span>
+          <el-switch :model-value="fastValue('fusedEnabled')" :disabled="disabled" aria-label="启用融合调制" @change="value => { if (typeof value === 'boolean') patchFast('fusedEnabled', value) }" />
+        </div>
+        <div class="h3AdvancedRow">
+          <span>分块前馈</span>
+          <el-switch :model-value="fastValue('chunkEnabled')" :disabled="disabled" aria-label="启用分块前馈" @change="value => { if (typeof value === 'boolean') patchFast('chunkEnabled', value) }" />
+        </div>
+        <div class="h3AdvancedRow">
+          <span>分块数</span>
+          <el-input-number :model-value="fastValue('chunkCount')" :disabled="disabled" :min="1" :max="64" :step="1" :precision="0" controls-position="right" aria-label="分块数" @update:model-value="value => patchFast('chunkCount', value)" />
+        </div>
+        <div class="h3AdvancedRow">
+          <span>分块最小 token</span>
+          <el-input-number :model-value="fastValue('chunkMinTokens')" :disabled="disabled" :min="1" :max="1000000" :step="1" :precision="0" controls-position="right" aria-label="分块最小 token" @update:model-value="value => patchFast('chunkMinTokens', value)" />
+        </div>
+        <div class="h3AdvancedRow">
+          <span>EasyCache 阈值</span>
+          <el-input-number :model-value="fastValue('easyCacheThreshold')" :disabled="disabled" :min="0" :max="3" :step="0.01" :precision="2" controls-position="right" aria-label="EasyCache 阈值" @update:model-value="value => patchFast('easyCacheThreshold', value)" />
+        </div>
+        <div class="h3AdvancedRow">
+          <span>EasyCache 起始</span>
+          <el-input-number :model-value="fastValue('easyCacheStart')" :disabled="disabled" :min="0" :max="1" :step="0.01" :precision="2" controls-position="right" aria-label="EasyCache 起始" @update:model-value="value => patchFast('easyCacheStart', value)" />
+        </div>
+        <div class="h3AdvancedRow">
+          <span>EasyCache 结束</span>
+          <el-input-number :model-value="fastValue('easyCacheEnd')" :disabled="disabled" :min="0" :max="1" :step="0.01" :precision="2" controls-position="right" aria-label="EasyCache 结束" @update:model-value="value => patchFast('easyCacheEnd', value)" />
+        </div>
+        <div class="h3AdvancedRow">
+          <span>EasyCache 详细日志</span>
+          <el-switch :model-value="fastValue('easyCacheVerbose')" :disabled="disabled" aria-label="EasyCache 详细日志" @change="value => { if (typeof value === 'boolean') patchFast('easyCacheVerbose', value) }" />
+        </div>
+        <el-button text size="small" :disabled="disabled" @click="h3FastOptions = undefined">恢复 Fast 默认参数</el-button>
+      </div>
       <div v-if="model?.supportsFirstPassOutput" class="audioOption">
         <span class="sectionLabel">输出一采视频</span>
         <el-switch v-model="outputFirstPass" :disabled="disabled" aria-label="输出一采视频" />
@@ -323,9 +396,9 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ElButton, ElPopover, ElSelect, ElOption, ElSwitch, ElInputNumber, ElTag } from "element-plus";
+import { ElButton, ElInput, ElPopover, ElSelect, ElOption, ElSwitch, ElInputNumber, ElTag } from "element-plus";
 import { IconChevronDown, IconChevronUp } from "@tabler/icons-vue";
-import type { H3Options, NodeMediaModel, NodeVideoRequest } from "@toonflow/nodes-scaffold/runtime";
+import type { H3FastOptions, H3Options, NodeMediaModel, NodeVideoRequest } from "@toonflow/nodes-scaffold/runtime";
 import { createH3PresetPlan, isAccelerationLora, type H3SamplingPreset } from "./h3SamplingPresets";
 import { getQcDisplayState, changeQcLevel, changeQcAuto, type QcScope } from "./qcQuickSettings";
 
@@ -356,6 +429,7 @@ const outputFirstPass = defineModel<boolean>("outputFirstPass", { required: true
 const loraName = defineModel<string | undefined>("loraName");
 const checkpointName = defineModel<string | undefined>("checkpointName");
 const h3Options = defineModel<H3Options | undefined>("h3Options");
+const h3FastOptions = defineModel<H3FastOptions | undefined>("h3FastOptions");
 const manualAccelerationLoras = defineModel<string[] | undefined>("manualAccelerationLoras");
 const addingAccelerationLora = ref(false);
 const manualAccelerationNotice = ref("");
@@ -407,6 +481,14 @@ function removeManualAccelerationLora(name: string) {
 const extraLoras = computed(() => h3Options.value?.extraLoras ?? []);
 const samplerOptions = computed(() => [...new Set([...(props.samplerChoices ?? []),h3Options.value?.sampler,h3Options.value?.secondPassSampler])].filter((x):x is string => !!x));
 const schedulerOptions = computed(() => [...new Set([...(props.schedulerChoices ?? []),h3Options.value?.scheduler,h3Options.value?.secondPassScheduler])].filter((x):x is string => !!x));
+function fastValue<K extends keyof H3FastOptions>(key: K): H3FastOptions[K] {
+  return (h3FastOptions.value?.[key] ?? props.model?.h3Fast?.[key]) as H3FastOptions[K];
+}
+function patchFast<K extends keyof H3FastOptions>(key: K, value: H3FastOptions[K] | undefined) {
+  if (!props.model?.h3Fast || value === undefined) return;
+  const next = { ...h3FastOptions.value, [key]: value };
+  h3FastOptions.value = next;
+}
 function patchAdvanced<K extends keyof H3Options>(key: K, value: H3Options[K] | undefined) {
   if (!props.model?.h3Advanced) return;
   const next = {...h3Options.value};

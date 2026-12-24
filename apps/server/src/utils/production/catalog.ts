@@ -6,6 +6,7 @@ import { parseWorkflowBindings, type WorkflowBindings } from "@/utils/production
 import { readProduction, canonicalVideoWorkflowId, isRetiredWorkflowId, fail } from "@/utils/production/config";
 import { resolveAppDirectory } from "@/resolveAppDirectory";
 import { h3AdvancedCapability } from "@/utils/production/h3Advanced";
+import { h3FastCapability } from "@/utils/production/h3Fast";
 import { findH3Checkpoint, validateH3Workflow, videoAudioInputs } from "@/utils/production/h3Workflow";
 
 export type WorkflowKind = "image" | "video" | "qc";
@@ -27,6 +28,7 @@ export type WorkflowEntry = {
   samplingDefaults?: { megapixels?: number; steps?: number; sampler?: string; scheduler?: string };
   checkpoint?: ReturnType<typeof findH3Checkpoint>;
   h3Advanced?: ReturnType<typeof h3AdvancedCapability>;
+  h3Fast?: ReturnType<typeof h3FastCapability>;
 };
 
 const labels: Record<string, string> = {
@@ -35,6 +37,7 @@ const labels: Record<string, string> = {
   "image/flux3KleinEdit": "Flux.3 Klein 图像编辑",
   "image/flux3KleinDistilledEdit": "Flux.3 Klein 蒸馏图像编辑",
   "video/h3_ref2va_dual": "MiniMax H3 Ref2VA 双采",
+  "video/h3_ref2va_fast": "MiniMax H3 Ref2VA Fast",
   "video/h3_ref2va_1080p": "全能参考 1080P",
   "video/h3_flf_repair": "H3 首尾帧",
   "qc/gemma4": "Gemma 4 成片质检",
@@ -96,12 +99,14 @@ async function readEntry(root: string, id: string): Promise<WorkflowEntry> {
   let hasVideoAudio: boolean | undefined;
   let checkpoint: WorkflowEntry["checkpoint"];
   let h3Advanced: WorkflowEntry["h3Advanced"];
+  let h3Fast: WorkflowEntry["h3Fast"];
   if (kind === "video") {
     const workflow = JSON.parse(await readFile(workflowPath, "utf8")) as Record<string, unknown>;
     validateH3Workflow(workflow, parsed);
     hasVideoAudio = videoAudioInputs(workflow).length > 0;
     checkpoint = findH3Checkpoint(workflow, parsed);
     h3Advanced = h3AdvancedCapability(workflow, parsed);
+    h3Fast = h3FastCapability(workflow, parsed);
   }
   return {
     id,
@@ -117,6 +122,7 @@ async function readEntry(root: string, id: string): Promise<WorkflowEntry> {
     loraDefaultName: await readLoraDefault(workflowPath, parsed),
     checkpoint,
     h3Advanced,
+    h3Fast,
   };
 }
 
@@ -342,6 +348,7 @@ export function toMediaModel(entry: WorkflowEntry) {
     ...(entry.bindings.optionalLoraNode ? { lora: { defaultName: entry.loraDefaultName ?? "" } } : {}),
     ...(entry.checkpoint ? { checkpoint: { defaultName: entry.checkpoint.defaultName } } : {}),
     ...(entry.h3Advanced ? { h3Advanced: entry.h3Advanced } : {}),
+    ...(entry.h3Fast ? { h3Fast: entry.h3Fast } : {}),
     supportsSeed: entry.bindings.bindings.some(item => item.source === "seed" && item.kind === "value"),
     references,
     type: "video" as const,

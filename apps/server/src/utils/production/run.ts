@@ -1,6 +1,6 @@
 // 按所选工作流把提示词和参考绑进 ComfyUI API JSON，再提交并取回文件。
 import { readFile } from "@toonflow/file";
-import type { H3Options, MediaGenerationRequest } from "@toonflow/tools-scaffold/runtime";
+import type { H3FastOptions, H3Options, MediaGenerationRequest } from "@toonflow/tools-scaffold/runtime";
 import { resolveComfyTarget, resolveRecordedComfyBaseUrl, type TrackedVideoExecution } from "@/utils/production/autodl";
 import { downloadOutput, probeComfy, readNodeChoices, submitWorkflow, uploadInput, waitForOutput } from "@/utils/production/comfyui";
 import { fail, isWorkflowEnabled, readProduction } from "@/utils/production/config";
@@ -8,6 +8,7 @@ import { findWorkflow, imageReferenceRange, type WorkflowEntry } from "@/utils/p
 import { resolveWorkspacePath } from "@/utils/workspace/files";
 import { findH3Checkpoint, isH3CheckpointName, validateH3Workflow, videoAudioInputs } from "@/utils/production/h3Workflow";
 import { applyH3Options, effectiveH3Options } from "@/utils/production/h3Advanced";
+import { applyH3FastOptions } from "@/utils/production/h3Fast";
 import { checkMediaBudget, reserveMediaBudget } from "@/utils/media/budget";
 
 type MediaRef = { path: string; mimeType?: string };
@@ -238,11 +239,12 @@ async function renderWorkflow(entry: WorkflowEntry, context: Record<string, unkn
   }
   const advanced = context.h3_options as H3Options | undefined;
   const lockedLoraNodes = advanced !== undefined ? applyH3Options(workflow, entry.bindings, advanced, context.lora_name as string | undefined) : [];
+  const fast = context.h3_fast_options as H3FastOptions | undefined;
+  if (fast !== undefined) applyH3FastOptions(workflow, entry.bindings, fast);
   if (entry.bindings.optionalLoraNode) {
     if (typeof context.lora_name === "string" && context.lora_name && context.lora_name !== entry.loraDefaultName) lockedLoraNodes.unshift(entry.bindings.optionalLoraNode);
-    // Unified H3 intentionally has no default LoRA. Undefined must bypass the blank
-    // loader; older/custom workflows retain their previous "undefined = keep" semantics.
-    const name = entry.id === "video/h3_ref2va_dual" && context.lora_name === undefined
+    // 默认 LoRA 为空时，未指定也要旁路空加载器，避免提交空文件名。
+    const name = !entry.loraDefaultName && context.lora_name === undefined
       ? "" : context.lora_name;
     selectWorkflowLora(workflow, entry.bindings.optionalLoraNode, name);
   }
@@ -289,6 +291,7 @@ export async function prepareComfyWorkflow(options: {
     fail(`${entry.label} 仅允许选择受支持的 H3 视频模型文件，请重新读取模型列表`);
   }
   if (request.h3Options !== undefined && (mediaType !== "video" || !entry.h3Advanced)) fail("当前工作流不支持 H3 高级设置");
+  if (request.h3FastOptions !== undefined && (mediaType !== "video" || !entry.h3Fast)) fail("当前工作流不支持 H3 Fast 加速参数");
   const images = request.images ?? [];
   const { min, max: referenceSlots } = imageReferenceRange(entry);
   if (mediaType === "image" && images.length < min) fail(`${entry.label} 至少需要 ${min} 张参考图片`);
@@ -329,6 +332,7 @@ export async function prepareComfyWorkflow(options: {
     lora_name: request.loraName,
     checkpoint_name: request.checkpointName,
     h3_options: request.h3Options,
+    h3_fast_options: request.h3FastOptions,
     params: mediaType === "video" ? pair(videoNative, ratio) : pixels(request.size, request.ratio),
     delivery: pair(videoDelivery, ratio),
     refs,

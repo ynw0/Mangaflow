@@ -1,4 +1,4 @@
-import { onScopeDispose } from "vue";
+import { computed, onScopeDispose, toValue, type MaybeRefOrGetter, type Ref } from "vue";
 import { runAgentLoop, type AgentTool, type AgentToolResult } from "@earendil-works/pi-agent-core";
 import { createAssistantMessageEventStream, type AssistantMessage, type Context, type Message, type Model } from "@earendil-works/pi-ai";
 import { EventSourceParserStream } from "eventsource-parser/stream";
@@ -9,11 +9,41 @@ export type NodeAiModel = {
   providerId: string;
   providerLabel: string;
   modelId: string;
+  routeId?: string;
   label: string;
+  tags?: { text: string; style: string }[];
+  icon?: string;
   protocol: "openai-completions" | "openai-responses" | "anthropic-messages";
   contextWindow?: number;
   maxOutputTokens?: number;
 };
+type ModelIdentity = { providerId: string; modelId: string; routeId?: string };
+
+export function getNodeModelIdentity(model: ModelIdentity) {
+  return { providerId: model.providerId, modelId: model.modelId };
+}
+
+export function getNodeModelKey(model: ModelIdentity) {
+  const identity = getNodeModelIdentity(model);
+  return JSON.stringify([identity.providerId, identity.modelId]);
+}
+
+export function findNodeModel<T extends ModelIdentity>(models: readonly T[], selection: string | Pick<ModelIdentity, "providerId" | "modelId">): T | undefined {
+  let identity: Pick<ModelIdentity, "providerId" | "modelId">;
+  if (typeof selection === "string") {
+    let value: unknown;
+    try { value = JSON.parse(selection); } catch { return; }
+    if (!Array.isArray(value) || value.length !== 2 || !value.every(item => typeof item === "string")) return;
+    identity = { providerId: value[0], modelId: value[1] };
+  } else identity = selection;
+  if (!identity || typeof identity.providerId !== "string" || !identity.providerId
+    || typeof identity.modelId !== "string" || !identity.modelId) return;
+  return models.find(model => model.providerId === identity.providerId && model.modelId === identity.modelId);
+}
+
+export function useNodeModelSelection<T extends ModelIdentity>(models: MaybeRefOrGetter<readonly T[]>, selection: Ref<string>) {
+  return computed(() => findNodeModel(toValue(models), selection.value));
+}
 export type NodeMediaModel = Omit<MediaModel, "mode"> & {
   mode?: (string | string[])[];
 };

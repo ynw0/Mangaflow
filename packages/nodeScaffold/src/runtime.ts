@@ -9,5 +9,6 @@ export * from "./workspaceFiles";
 
 export * from "./nodeAi";
 export * from "./nodeFfmpeg";
+export { nodeFetch } from "./nodeFetch";
 
 export { h3OptionsSchema, h3FastOptionsSchema, videoQcContractSchema, type H3Options, type H3FastOptions } from "@toonflow/tools-scaffold/runtime";

@@ -1,4 +1,4 @@
-import { computed, getCurrentInstance, inject, readonly, ref, type Component, type Ref } from "vue";
+import { computed, getCurrentInstance, inject, onScopeDispose, readonly, ref, type Component, type Ref } from "vue";
 import { useNode as useFlowNode, useVueFlow } from "@vue-flow/core";
 import { isTypeCompatible, type NodeData, type NodeHandle } from "./connection";
 import { isNodeOutput, type NodeOutputs } from "./values";
@@ -15,6 +15,7 @@ export type NodeOptions<T extends NodeOutputs = NodeOutputs> = {
   icon?: Component;
   handles?: NodeHandle[];
   outputs?: T;
+  onModelsChanged?: () => void;
 };
 
 export function useNode<T extends NodeOutputs = NodeOutputs>(options: NodeOptions<T> = {}) {
@@ -41,6 +42,11 @@ export function useNode<T extends NodeOutputs = NodeOutputs>(options: NodeOption
     outputs: outputs.value,
   }));
   const nodeEvent = useNodeEvent();
+  if (options.onModelsChanged) {
+    const notify = () => options.onModelsChanged?.();
+    window.addEventListener("toonflow:plugin-installed", notify);
+    onScopeDispose(() => window.removeEventListener("toonflow:plugin-installed", notify));
+  }
   const { getWorkspaceFiles, uploadFile, removeNodeFiles, useFileUrl } = useNodeFiles();
 
   return {

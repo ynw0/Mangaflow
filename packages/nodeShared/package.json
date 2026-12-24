@@ -14,6 +14,10 @@
     "./useNodeGeneration": "./src/useNodeGeneration.ts",
     "./groupNodeModels": "./src/groupNodeModels.ts",
     "./videoCommands": "./src/videoCommands.ts",
+    "./mediaCommands": "./src/mediaCommands.ts",
+    "./mediaModelJob": "./src/mediaModelJob.ts",
+    "./modelLabel": "./src/components/modelLabel.vue",
+    "./modelSelect": "./src/components/modelSelect.vue",
     "./mediaFileName": "./src/mediaFileName.ts"
   },
   "scripts": {
@@ -26,6 +30,7 @@
   },
   "dependencies": {
     "@tabler/icons-vue": "^3.46.0",
+    "eventsource-parser": "3.1.1",
     "vue-draggable-plus": "^0.6.1",
     "x-sender": "1.4.6"
   },

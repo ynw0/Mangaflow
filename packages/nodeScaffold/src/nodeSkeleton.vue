@@ -102,7 +102,7 @@
         :title="`${label}（双击编辑名称）`"
         @dblclick.stop="editLabel"
         @keydown.enter.stop.prevent="editLabel">
-        {{ label }}
+        {{ label }}<span v-if="titleDetail" class="titleDetail">{{ titleDetail }}</span>
       </span>
       <div class="nodeActions nodrag nopan" @pointerdown.stop @mousedown.stop @dblclick.stop>
         <el-button
@@ -200,6 +200,7 @@ const props = withDefaults(
       bottomWidth?: string | number;
       downloadUrl?: string;
       downloadName?: string;
+      titleDetail?: string;
       fullscreenVisible?: boolean;
     }
   >(),
@@ -642,6 +643,12 @@ watch(
       flex-shrink: 0;
     }
 
+    .titleDetail {
+      margin-left: 6px;
+      color: var(--el-text-color-secondary);
+      font-size: 12px;
+      font-weight: 400;
+    }
     .labelText {
       flex: 1;
       min-width: 0;

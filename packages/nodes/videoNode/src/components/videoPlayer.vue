@@ -99,7 +99,11 @@ async function enterFullscreen() {
   }
 }
 
-defineExpose({ enterFullscreen, ready, capturing, captureFrame });
+function pause() {
+  video.value?.pause();
+}
+
+defineExpose({ enterFullscreen, ready, capturing, captureFrame, pause });
 
 function formatTime(value: number) {
   const seconds = Math.floor(Number.isFinite(value) ? Math.max(0, value) : 0);

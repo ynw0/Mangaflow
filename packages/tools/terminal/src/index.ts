@@ -81,7 +81,8 @@ async function startBackground(shell: ShellKind, command: string, cwd: string) {
     : ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command];
   const child = spawn(executable, args, {
     cwd,
-    detached: true,
+    // Windows 上 detached 会让 PowerShell 立刻退出，日志也收不到。
+    detached: process.platform !== "win32",
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
     env: process.env,

@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createWriteStream, mkdir, readFile, stat } from "@toonflow/file";
+import { appendFile, mkdir, readFile, stat } from "@toonflow/file";
 
 export type ShellKind = "bash" | "powershell";
 
@@ -17,6 +17,7 @@ export type BackgroundProcess = {
 };
 
 const processes = new Map<number, BackgroundProcess>();
+const logTails = new Map<number, string>();
 const logDirectory = join(tmpdir(), "mangaflowTerminal");
 const defaultLogBytes = 64 * 1024;
 
@@ -56,6 +57,12 @@ export async function readBackgroundLog(pid: number, maxBytes = defaultLogBytes)
   if (!info) return { ...entry, log: "", truncated: false };
   const size = Number(info.size);
   const start = Math.max(0, size - maxBytes);
+  // 运行中日志文件仍被追加写入，先读内存尾部，避免和写入排队互相卡住。
+  const live = logTails.get(pid);
+  if (entry.running && live !== undefined) {
+    const truncated = live.length > maxBytes;
+    return { ...entry, log: truncated ? live.slice(-maxBytes) : live, truncated };
+  }
   const buffer = await readFile(entry.logPath);
   const slice = buffer.subarray(start);
   return { ...entry, log: slice.toString("utf8"), truncated: start > 0 };
@@ -98,8 +105,13 @@ export async function startBackgroundProcess(
   if (!child.pid) throw new Error("后台命令已启动，但没有返回进程号");
   await mkdir(logDirectory, { recursive: true });
   const logPath = join(logDirectory, `${child.pid}-${Date.now()}.log`);
-  const log = createWriteStream(logPath);
-  const write = (chunk: Buffer | string) => { log.write(chunk); };
+  await appendFile(logPath, "");
+  logTails.set(child.pid, "");
+  const write = (chunk: Buffer | string) => {
+    const text = String(chunk);
+    logTails.set(child.pid!, `${logTails.get(child.pid!) ?? ""}${text}`.slice(-defaultLogBytes));
+    void appendFile(logPath, text);
+  };
   child.stdout?.on("data", write);
   child.stderr?.on("data", write);
   const entry: BackgroundProcess = {
@@ -116,11 +128,10 @@ export async function startBackgroundProcess(
   child.once("exit", code => {
     entry.running = false;
     entry.exitCode = code;
-    log.end();
   });
   child.once("error", error => {
     entry.running = false;
-    log.end(`\n${error.message}\n`);
+    write(`\n${error.message}\n`);
   });
   child.unref();
   return { ...entry };

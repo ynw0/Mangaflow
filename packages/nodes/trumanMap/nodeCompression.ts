@@ -127,7 +127,8 @@ export function compressNode(): Plugin {
       if (unpacked !== undefined || !shell?.icon || shell.nodeProject !== true || !Array.isArray(shell.handles) || typeof shell.load !== "function") throw new Error("节点外壳必须带静态选项且延后解包");
       shell.setup({}, { attrs: {}, slots: {} });
       if (unpacked !== `${source}\nreturn globalThis.toonflowNodes.trumanMap;\n//# sourceURL=trumanMap.unpacked.js`) throw new Error("节点解包器还原的脚本与构建结果不一致");
-      chunk.code = loader;
+      const banner = source.match(/^\/\*! toonflowNode:[^\r\n]* \*\/\r?\n/)?.[0] ?? "";
+      chunk.code = banner + loader;
       this.info(`原始 ${raw.length} 字节，zstd ${compressed.length} 字节，解包器 ${Buffer.byteLength(loader, "utf8")} 字节`);
     },
   };

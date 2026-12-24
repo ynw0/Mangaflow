@@ -1,5 +1,5 @@
 <template>
-  <div class="videoPlayer">
+  <div class="videoPlayer" :class="{ editingFrame: !!$slots.frameOverlay }">
     <video
       ref="video"
       class="videoPreview"
@@ -20,6 +20,7 @@
       @ended="playing = false"
       @volumechange="readVolume"
       @error="mediaError" />
+    <div v-if="$slots.frameOverlay && ready && video" class="overlayViewport"><slot name="frameOverlay" :video="video" /></div>
     <div v-show="!fullscreen" class="playerControls nodrag nopan nowheel" @pointerdown.stop @mousedown.stop @dblclick.stop @keydown.stop>
       <el-button class="playerButton playButton" text circle :icon="playing ? IconPlayerPause : IconPlayerPlay" :disabled="!ready" :aria-label="playing ? '暂停视频' : '播放视频'" :title="playing ? '暂停' : '播放'" @click="togglePlayback" />
       <span class="currentTime">{{ formatTime(currentTime) }}</span>
@@ -57,8 +58,8 @@ import { ElButton, ElDropdown, ElDropdownMenu, ElDropdownItem, ElMessage, ElPopo
 import { IconPlayerPlay, IconPlayerPause, IconVolume, IconVolumeOff, IconPhotoScan, IconPlayerSkipBack, IconPlayerSkipForward } from "@tabler/icons-vue";
 import { useNodeFiles } from "@toonflow/nodes-scaffold/runtime";
 
-const { src, label = "节点视频" } = defineProps<{ src: string; label?: string }>();
-const emit = defineEmits<{ loadedmetadata: [event: Event] }>();
+const { src, label = "节点视频", readOnly = false } = defineProps<{ src: string; label?: string; readOnly?: boolean }>();
+const emit = defineEmits<{ loadedmetadata: [event: Event]; ready: [ready: boolean] }>();
 const video = ref<HTMLVideoElement>();
 const fullscreen = ref(false);
 const ready = ref(false);
@@ -103,7 +104,7 @@ function pause() {
   video.value?.pause();
 }
 
-defineExpose({ enterFullscreen, ready, capturing, captureFrame, pause });
+defineExpose({ enterFullscreen, ready, capturing, captureFrame, pause, video });
 
 function formatTime(value: number) {
   const seconds = Math.floor(Number.isFinite(value) ? Math.max(0, value) : 0);
@@ -120,6 +121,7 @@ function readPreview(event: Event) {
   const source = event.currentTarget as HTMLVideoElement;
   if (source.currentSrc !== src) return;
   ready.value = true;
+  emit("ready", true);
   if (poster.value || !source.videoWidth || !source.videoHeight) return;
   try {
     const canvas = document.createElement("canvas");
@@ -205,6 +207,7 @@ function loadFrame(source: HTMLVideoElement, time: number, signal: AbortSignal) 
 }
 
 async function captureFrame(command: "current" | "first" | "last") {
+  if (readOnly) return;
   if (!video.value || !ready.value || capturing.value) return;
   if (!nodeTypes?.value?.["remote-imageNode"]) return void ElMessage.error("请先启用图片节点插件");
   capturing.value = true;
@@ -277,6 +280,12 @@ async function captureFrame(command: "current" | "first" | "last") {
   cursor: grab;
 
   &:active { cursor: grabbing; }
+  .overlayViewport {
+    position: absolute;
+    inset: 0 0 36px;
+    pointer-events: none;
+  }
+  .overlayViewport > * { pointer-events: auto; }
   .videoPreview {
     display: block;
     width: 100%;

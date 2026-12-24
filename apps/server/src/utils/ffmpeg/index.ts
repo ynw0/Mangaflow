@@ -1,12 +1,40 @@
 import { t, translateError, translateMessage } from "@/lib/i18n";
 import { dirname, join } from "node:path";
-import { build, createFfmpeg, downloadSources, getToolStatus, installFfmpeg, target } from "@toonflow/ffmpeg";
+import { build, createFfmpeg, downloadSources, executeFfmpegInWorker, getToolStatus, installFfmpeg, target } from "@toonflow/ffmpeg";
+import type { BrowserFfmpegRequest, DownloadState, FfmpegMode, FfmpegRemoteEvent, SourceId } from "@toonflow/ffmpeg";
 import { boundaryGranted } from "@/utils/workspace/boundary";
-import type { DownloadState, FfmpegMode, SourceId } from "@toonflow/ffmpeg";
 import conf from "@/utils/conf";
 import { getRuntimePlatform } from "@/lib/platform";
 
 export { executeRemoteFfmpeg } from "@toonflow/ffmpeg";
+
+export function mediaEnvironment() {
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== "FFREPORT"));
+}
+
+export async function prepareWorkspaceFfmpeg(signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const { tools } = await getStatus();
+  signal?.throwIfAborted();
+  if (!tools.ffmpeg.path || tools.ffmpeg.error || !tools.ffprobe.path || tools.ffprobe.error) {
+    for (const listener of requiredListeners) listener();
+    throw Object.assign(new Error("当前操作需要 FFmpeg，请在插件市场下载安装或配置可用版本后重试。"), {
+      name: "FfmpegRequiredError", code: "FFMPEG_REQUIRED", status: 424,
+    });
+  }
+  return { ffmpeg: tools.ffmpeg.path, ffprobe: tools.ffprobe.path };
+}
+
+export async function executeWorkspaceFfmpeg(
+  cwd: string,
+  request: BrowserFfmpegRequest,
+  emit: (event: FfmpegRemoteEvent) => void,
+  signal = new AbortController().signal,
+  paths?: Awaited<ReturnType<typeof prepareWorkspaceFfmpeg>>,
+) {
+  const tools = paths ?? await prepareWorkspaceFfmpeg(signal);
+  await executeFfmpegInWorker(cwd, tools, request, emit, signal);
+}
 
 const directory = join(dirname(conf.path), "ffmpeg", target);
 let download: DownloadState = { phase: "idle", received: 0 };
@@ -22,17 +50,10 @@ export function onRequired(listener: () => void) {
 
 export async function createWorkspaceFfmpeg(cwd: string, signal?: AbortSignal) {
   signal?.throwIfAborted();
-  const { tools } = await getStatus();
-  signal?.throwIfAborted();
-  if (!tools.ffmpeg.path || tools.ffmpeg.error || !tools.ffprobe.path || tools.ffprobe.error) {
-    for (const listener of requiredListeners) listener();
-    throw Object.assign(new Error("当前操作需要 FFmpeg，请在插件市场下载安装或配置可用版本后重试。"), {
-      name: "FfmpegRequiredError", code: "FFMPEG_REQUIRED", status: 424,
-    });
-  }
+  const paths = await prepareWorkspaceFfmpeg(signal);
   const ffmpeg = createFfmpeg(cwd, boundaryGranted);
-  ffmpeg.setFfmpegPath(tools.ffmpeg.path);
-  ffmpeg.setFfprobePath(tools.ffprobe.path);
+  ffmpeg.setFfmpegPath(paths.ffmpeg);
+  ffmpeg.setFfprobePath(paths.ffprobe);
   return ffmpeg;
 }
 

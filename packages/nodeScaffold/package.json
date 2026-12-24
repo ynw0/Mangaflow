@@ -17,6 +17,7 @@
     "./nodeFfmpeg": "./src/nodeFfmpeg.ts",
     "./nodeFetch": "./src/nodeFetch.ts",
     "./nodeAsr": "./src/nodeAsr.ts",
+    "./nodeModel": "./src/nodeModel.ts",
     "./workspaceFiles": "./src/workspaceFiles.ts",
     "./nodeTools": "./src/nodeTools.ts",
     "./h3Sampling": "./src/h3Sampling.ts"
@@ -33,6 +34,8 @@
     "@toonflow/file": "workspace:*",
     "@toonflow/ffmpeg": "workspace:*",
     "@toonflow/asr": "workspace:*",
+    "@toonflow/i18n": "workspace:*",
+    "@toonflow/plugin-server": "workspace:*",
     "@earendil-works/pi-agent-core": "0.85.1",
     "@earendil-works/pi-ai": "0.85.1",
     "@tabler/icons-vue": "^3.46.0",

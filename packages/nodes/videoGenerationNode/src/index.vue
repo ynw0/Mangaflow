@@ -14,6 +14,8 @@
       <el-button :icon="IconLayersSubtract" text :disabled="!outputFile || generating || deleting || uploading || actions?.processing" @click.stop="actions?.open('separate')">分离音视频</el-button>
       <el-button :icon="IconScissors" text :disabled="!outputFile || generating || deleting || uploading || actions?.processing" @click.stop="actions?.open('trim')">截取片段</el-button>
       <el-button :icon="IconMovie" text :loading="actions?.creatingAnalysis" :disabled="!outputFile || generating || deleting || uploading || actions?.processing || actions?.creatingAnalysis" @click.stop="actions?.createFrameAnalysis()">逐帧拉片</el-button>
+      <videoRepairTools :file="outputFile" :src="previewUrl" :disabled="!outputFile || generating || deleting || uploading || actions?.processing" />
+      <el-button :icon="IconInfoCircle" text :disabled="!generationLogPath" title="生成信息" aria-label="生成信息" @click.stop="generationInfoVisible = true">生成信息</el-button>
       <revealFileButton text :path="outputFile?.url" :getWorkspace="files.getWorkspaceFiles" :disabled="deleting || uploading">打开所在文件夹</revealFileButton>
       <mediaHistory mediaType="video" :current="outputFile" :disabled="generating || deleting || uploading" @select="outputs.video = { dataType: 'VIDEO', value: $event }" />
       <el-button :icon="IconTransfer" :loading="uploading" :disabled="generating || deleting" text title="替换视频" aria-label="替换视频" @click.stop="fileInput?.click()">替换视频</el-button>
@@ -187,6 +189,7 @@
   </nodeSkeleton>
   <comfyDiagnosisDialog ref="comfyDiagnosis" />
   <videoActions ref="actions" :file="outputFile" :src="previewUrl" :disabled="generating || deleting || uploading" />
+  <generationInfo v-if="generationLogPath" v-model="generationInfoVisible" :path="generationLogPath" />
 </template>
 
 <script setup lang="ts">
@@ -194,7 +197,7 @@ import { applyPromptEdits } from "./promptEdits";
 import { computed, inject, nextTick, onMounted, onScopeDispose, ref, watch } from "vue";
 import { shotVideoBaseName, versionedShotBaseName, type ShotVideoContext } from "@toonflow/node-shared/mediaFileName";
 import { ElButton, ElCard, ElSelect, ElOption, ElOptionGroup, ElLoading, ElDropdown, ElDropdownMenu, ElDropdownItem, ElMessageBox } from "element-plus";
-import { IconCameraAi, IconSparkles, IconArrowUp, IconPlayerStop, IconTransfer, IconMusic, IconLayersSubtract, IconScissors, IconMovie, IconPhotoScan, IconPlayerSkipBack, IconPlayerSkipForward } from "@tabler/icons-vue";
+import { IconCameraAi, IconSparkles, IconArrowUp, IconPlayerStop, IconTransfer, IconMusic, IconLayersSubtract, IconScissors, IconMovie, IconPhotoScan, IconPlayerSkipBack, IconPlayerSkipForward, IconInfoCircle } from "@tabler/icons-vue";
 import { nodeSkeleton, nodeTools, useNode, z, h3FastOptionsSchema, h3OptionsSchema, videoQcContractSchema, type NodeMediaModel, type NodeVideoRequest, type NodeHandle } from "@toonflow/nodes-scaffold/runtime";
 import { groupNodeModels } from "@toonflow/node-shared/groupNodeModels";
 import revealFileButton from "@toonflow/node-shared/revealFileButton";
@@ -204,6 +207,9 @@ import { useNodeReferences } from "@toonflow/node-shared/useNodeReferences";
 import promptInput from "@toonflow/node-shared/promptInput";
 import videoPlayer from "@toonflow/node-video/videoPlayer";
 import videoActions from "@toonflow/node-video/videoActions";
+import videoRepairTools from "@toonflow/node-video/videoRepairTools";
+import generationInfo from "./components/generationInfo.vue";
+import { getGenerationLogPath } from "./generationLog";
 import referenceItem from "@toonflow/node-shared/referenceItem";
 import mediaHistory from "@toonflow/node-shared/mediaHistory";
 import mediaPrice from "@toonflow/node-shared/mediaPrice";
@@ -535,6 +541,8 @@ const generationInput = computed<Omit<NodeVideoRequest, "directory"> | undefined
   };
 });
 const outputFile = computed(() => outputs.value.video?.dataType === "VIDEO" ? outputs.value.video.value : undefined);
+const generationLogPath = computed(() => outputFile.value?.url ? getGenerationLogPath(outputFile.value.url) : undefined);
+const generationInfoVisible = ref(false);
 const previewUrl = files.useFileUrl(
   outputFile,
   (error) => showNodeError(error, "视频读取失败")

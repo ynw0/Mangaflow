@@ -15,6 +15,7 @@ import { assertQcCallAllowed, captureQcPolicy } from "@/utils/production/qcPolic
 import { recordVideoOutputs } from "@/utils/production/videoRecords";
 import { getStoredGenerationRequest, runGenerationJob } from "@/utils/production/generationJobs";
 import { reserveMediaBudget } from "@/utils/media/budget";
+import { openTaskLog } from "@/utils/media/taskLog";
 
 const maxMediaSize = 100 * 1024 * 1024;
 const shotBaseName = /^[^\\/:*?"<>|\u0000-\u001f]+EP\d{3}S\d{2,}V\d{2,}$/;
@@ -307,15 +308,34 @@ export async function generateMedia(
     if (mediaType === "audio") invalid("ComfyUI 工作流用于出视频");
     if (mediaType === "video") {
       const tracked = { ...request, generationId: request.generationId ?? crypto.randomUUID() };
-      return runGenerationJob({
-        directory, request: tracked, manual, captureQcPolicy: capturePolicy,
-        generate: ({ signal: jobSignal, manual, resume, targetResolved, submitting, submitted }) =>
-          runComfyWorkflow({ directory, mediaType, request: tracked, signal: jobSignal, resume, manual,
-            onTargetResolved: targetResolved, onSubmitting: submitting, onSubmitted: submitted }),
-        save: (files, id, jobSignal) => writeTrackedVideos(directory, outputDirectory, id, tracked.outputBaseName, files, jobSignal),
-        record: (files, { target: _target, ...execution }, _manual, policy) => recordVideoOutputs(
-          directory, files, tracked, execution, policy),
+      const log = await openTaskLog({
+        cwd: directory, outputDirectory, mediaType, taskId: tracked.generationId,
+        providerId: tracked.providerId, modelId: tracked.modelId ?? "", startedAt: Date.now(), detailed: true,
       });
+      log.enter("prepare");
+      try {
+        const files = await runGenerationJob({
+          directory, request: tracked, manual, captureQcPolicy: capturePolicy,
+          generate: async (job) => {
+            log.enter("submit");
+            const output = await runComfyWorkflow({ directory, mediaType, request: tracked, signal: job.signal, resume: job.resume, manual: job.manual,
+              onTargetResolved: job.targetResolved, onSubmitting: job.submitting, onSubmitted: job.submitted });
+            log.enter("generating");
+            return output;
+          },
+          save: (files, id, jobSignal) => {
+            log.enter("saving");
+            return writeTrackedVideos(directory, outputDirectory, id, tracked.outputBaseName, files, jobSignal);
+          },
+          record: (files, { target: _target, ...execution }, _manual, policy) => recordVideoOutputs(
+            directory, files, tracked, execution, policy),
+        });
+        await log.finish("succeeded");
+        return files;
+      } catch (error) {
+        await log.finish(signal?.aborted ? "cancelled" : "failed", error instanceof Error ? error.message : String(error));
+        throw error;
+      }
     }
     const { files, execution } = await runComfyWorkflow({ directory, mediaType, request, signal });
     const result: GeneratedMedia[] = [];
@@ -337,12 +357,19 @@ export async function generateMedia(
     signal?.throwIfAborted();
     const written: string[] = [];
     const result: GeneratedMedia[] = [];
+    const log = await openTaskLog({
+      cwd: directory, outputDirectory, mediaType, taskId: request.generationId ?? crypto.randomUUID(),
+      providerId: request.providerId, modelId: request.modelId ?? "", startedAt: Date.now(), detailed: true,
+    });
+    log.enter("prepare");
     try {
       signal?.throwIfAborted();
       const { type, ...parameters } = prepared;
       if (type !== "video") invalid("云视频请求类型错误");
       await reserveMediaBudget(directory, mediaType, request.duration, signal);
+      log.enter("submit");
       const assets = await provider.generateVideo!(parameters as VideoRequest);
+      log.enter("generating");
       if (!Array.isArray(assets) || !assets.length) invalid("供应商未返回生成结果");
       for (const asset of assets) {
         signal?.throwIfAborted();
@@ -362,9 +389,12 @@ export async function generateMedia(
         } finally { release(); }
       }
       signal?.throwIfAborted();
+      log.enter("saving");
       await recordVideoOutputs(directory, result, request, undefined, immediateQcPolicy);
+      await log.finish("succeeded");
       return result;
     } catch (err) {
+      await log.finish(signal?.aborted ? "cancelled" : "failed", err instanceof Error ? err.message : String(err));
       await Promise.all(written.map(path => unlink(path).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; })));
       throw err;
     }
@@ -378,12 +408,19 @@ export async function generateMedia(
   signal?.throwIfAborted();
   const written: string[] = [];
   const result: GeneratedMedia[] = [];
+  const log = mediaType === "video" ? await openTaskLog({
+    cwd: directory, outputDirectory, mediaType, taskId: request.generationId ?? crypto.randomUUID(),
+    providerId: request.providerId, modelId: request.modelId ?? "", startedAt: Date.now(), detailed: true,
+  }) : undefined;
+  log?.enter("prepare");
   try {
     signal?.throwIfAborted();
     const { type, ...parameters } = prepared;
     await reserveMediaBudget(directory, mediaType, request.duration, signal);
+    log?.enter("submit");
     const assets = type === "audio" ? await provider.generateAudio!(parameters as AudioRequest)
       : type === "image" ? await provider.generateImage!(parameters as ImageRequest) : await provider.generateVideo!(parameters as VideoRequest);
+    log?.enter("generating");
     if (!Array.isArray(assets) || !assets.length) invalid("供应商未返回生成结果");
     for (const asset of assets) {
       signal?.throwIfAborted();
@@ -405,9 +442,12 @@ export async function generateMedia(
       } finally { release(); }
     }
     signal?.throwIfAborted();
+    log?.enter("saving");
     if (mediaType === "video") await recordVideoOutputs(directory, result, request, undefined, immediateQcPolicy);
+    await log?.finish("succeeded");
     return result;
   } catch (err) {
+    await log?.finish(signal?.aborted ? "cancelled" : "failed", err instanceof Error ? err.message : String(err));
     // ACT: 只回滚本次创建的文件，保留目录中已有的节点资源。
     await Promise.all(written.map(path => unlink(path).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; })));
     throw err;

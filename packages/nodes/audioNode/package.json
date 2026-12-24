@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./vocalChunks": "./src/vocalChunks.ts",
     "./audioPlayer": "./src/components/audioPlayer.vue",
     "./audioActions": "./src/components/audioActions.vue"
   },

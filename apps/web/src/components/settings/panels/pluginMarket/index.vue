@@ -4,6 +4,7 @@
       <nav class="marketNav" aria-label="插件列表">
         <button class="navButton" type="button" :aria-pressed="activeTab === 'installed'" @click="activeTab = 'installed'">已安装</button>
         <button class="navButton" type="button" :aria-pressed="activeTab === 'ffmpeg'" @click="activeTab = 'ffmpeg'">FFmpeg</button>
+        <button class="navButton" type="button" :aria-pressed="activeTab === 'localModels'" @click="activeTab = 'localModels'">本地模型</button>
       </nav>
       <div class="marketActions">
         <template v-if="activeTab === 'installed'">
@@ -18,7 +19,7 @@
           </template>
         </template>
       </div>
-      <div v-if="activeTab !== 'ffmpeg'" class="typeFilters" role="group" aria-label="插件类型">
+      <div v-if="activeTab !== 'ffmpeg' && activeTab !== 'localModels'" class="typeFilters" role="group" aria-label="插件类型">
         <button class="filterButton" type="button" :aria-pressed="selectedType === 'all'" @click="selectedType = 'all'">
           全部
           <span v-if="activeTab === 'installed' && installedCounts.all !== undefined" class="filterCount">{{ installedCounts.all }}</span>
@@ -36,13 +37,14 @@
           <span v-if="activeTab === 'installed' && installedCounts[type] !== undefined" class="filterCount">{{ installedCounts[type] }}</span>
         </button>
       </div>
-      <form v-if="activeTab !== 'ffmpeg'" class="marketSearch" role="search" @submit.prevent="applySearch">
+      <form v-if="activeTab !== 'ffmpeg' && activeTab !== 'localModels'" class="marketSearch" role="search" @submit.prevent="applySearch">
         <el-input v-model="searchQuery" size="small" placeholder="搜索插件" aria-label="搜索插件" clearable @clear="applySearch" />
         <el-button size="small" type="primary" nativeType="submit">搜索</el-button>
       </form>
     </div>
 
     <ffmpeg v-if="activeTab === 'ffmpeg'" :visible />
+    <localModels v-else-if="activeTab === 'localModels'" :visible />
     <template v-else>
       <template v-if="activeTab === 'installed'">
         <el-alert v-for="message in visibleLoadErrors" :key="message" class="loadError" :title="message" type="error" :closable="false" showIcon />
@@ -238,6 +240,7 @@ import pluginConfigDialog from "./pluginConfigDialog.vue";
 import extensionAssociationsDialog from "./extensionAssociationsDialog.vue";
 import skillEditorDialog from "./skillEditorDialog.vue";
 import ffmpeg from "./ffmpeg.vue";
+import localModels from "./localModels.vue";
 import agentEditorDialog from "./agentEditorDialog.vue";
 import agentConnectDialog from "./agentConnectDialog.vue";
 import a2aSettingsDialog from "./a2aSettingsDialog.vue";
@@ -255,7 +258,7 @@ const pluginTypes = {
   tool: { label: "工具", path: "tools", icon: IconTool, tagType: "warning" },
   agent: { label: "Agent", path: agentMarketEnabled ? "agents" : null, icon: IconSparkles2, tagType: "danger" },
 } as const;
-const tabs = { get discover() { return translate("发现插件"); }, get installed() { return translate("已安装"); }, ffmpeg: "FFmpeg" } as const;
+const tabs = { get discover() { return translate("发现插件"); }, get installed() { return translate("已安装"); }, ffmpeg: "FFmpeg", localModels: "本地模型" } as const;
 const activeTab = ref<keyof typeof tabs>("installed");
 const isMarketTab = computed(() => activeTab.value === "discover");
 const marketPage = ref(1);
@@ -265,7 +268,7 @@ const selectedTypes = ref<{ discover: PluginType | "all" | "collection" | "my"; 
 const selectedType = computed({
   get: () => selectedTypes.value[activeTab.value === "installed" ? "installed" : "discover"],
   set: (type: PluginType | "all" | "collection" | "my") => {
-    if (activeTab.value === "ffmpeg") return;
+    if (activeTab.value === "ffmpeg" || activeTab.value === "localModels") return;
     if (type === "collection" || type === "my") {
       activeTab.value = "discover";
       selectedTypes.value.discover = type;

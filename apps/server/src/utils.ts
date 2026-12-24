@@ -7,6 +7,12 @@ import * as mediaGeneration from "@/utils/media/generation";
 import * as mediaProvider from "@/utils/media/provider";
 import * as mediaBilling from "@/utils/media/billing";
 import * as ffmpeg from "@/utils/ffmpeg";
+import * as localModels from "@/utils/localModel";
+import * as localModelInference from "@/utils/localModel/inference";
+import { processWorkspaceAudio } from "@/utils/localModel/audio/separation";
+import { processWorkspaceImage } from "@/utils/localModel/image/upscale";
+import { withModelFile } from "@/utils/localModel/workspace";
+import { previewSourceFrame, previewSubtitleFrame, processWorkspaceVideo } from "@/utils/localModel/video/processing";
 import * as pluginInstall from "@/utils/plugins/install";
 import conf, { cleanNodeMenuSettings, removeLegacySettings } from "@/utils/conf";
 import * as ai from "@/utils/ai";
@@ -41,6 +47,14 @@ export default {
   mediaProvider,
   mediaBilling,
   ffmpeg,
+  localModels,
+  localModelInference,
+  processWorkspaceAudio,
+  processWorkspaceImage,
+  processWorkspaceVideo,
+  withModelFile,
+  previewSourceFrame,
+  previewSubtitleFrame,
   pluginInstall,
   conf,
   cleanNodeMenuSettings,

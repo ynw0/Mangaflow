@@ -13,7 +13,7 @@ const inputNames = new Set(["input", "addInput", "mergeAdd"]);
 const outputNames = new Set(["output", "addOutput", "concat", "concatenate", "mergeToFile"]);
 const saveNames = new Set(["save", "saveToFile"]);
 
-function serializeError(error: unknown) {
+export function serializeError(error: unknown) {
   return error instanceof Error
     ? {
       name: error.name,

@@ -18,7 +18,18 @@
     "./mediaModelJob": "./src/mediaModelJob.ts",
     "./modelLabel": "./src/components/modelLabel.vue",
     "./modelSelect": "./src/components/modelSelect.vue",
-    "./mediaFileName": "./src/mediaFileName.ts"
+    "./mediaFileName": "./src/mediaFileName.ts",
+    "./cascadeMenuItems": "./src/components/cascadeMenuItems.vue",
+    "./mediaPreview": "./src/mediaPreview.ts",
+    "./mediaThumbnail": "./src/mediaThumbnail.ts",
+    "./mediaTypes": "./src/mediaTypes.ts",
+    "./pcmPreview": "./src/pcmPreview.ts",
+    "./mediaToolTypes": "./src/mediaToolTypes.ts",
+    "./mediaTools": "./src/mediaTools.ts",
+    "./useMediaToolAttachment": "./src/useMediaToolAttachment.ts",
+    "./mediaToolMenu": "./src/components/mediaToolMenu.vue",
+    "./mediaToolDialog": "./src/components/mediaToolDialog.vue",
+    "./mediaNodePreview": "./src/components/mediaNodePreview.vue"
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit"
@@ -30,6 +41,7 @@
   },
   "dependencies": {
     "@tabler/icons-vue": "^3.46.0",
+    "@toonflow/i18n": "workspace:*",
     "eventsource-parser": "3.1.1",
     "vue-draggable-plus": "^0.6.1",
     "x-sender": "1.4.6"

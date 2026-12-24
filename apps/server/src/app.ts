@@ -38,6 +38,8 @@ export async function createApp({
   // conf 由下方的路由动态加载，必须先确定整个进程共用的数据目录。
   if (dataDirectory) process.env.TOONFLOW_DATA_DIR = resolve(dataDirectory);
   const { default: conf } = await import("@/utils/conf");
+  const { configureModelRunners } = await import("@/utils/localModel/runners");
+  configureModelRunners();
   setLocaleFallback(() => normalizeLocale((conf.get("settings", {}).ui as { language?: unknown } | undefined)?.language)
     ?? detectLocale([Intl.DateTimeFormat().resolvedOptions().locale]));
   if (dataDirectory && toolsRoot)
@@ -104,7 +106,7 @@ export async function createApp({
   app.use("/.well-known/oauth-protected-resource", (await import("@/routes/oauth/resource")).default);
   app.use(requireAccessToken);
   app.use("/a2a", express.json({ limit: "2mb" }));
-  app.use(["/api/workspaces/files/write", "/api/assets/save"], express.raw({ type: "application/octet-stream", limit: "100mb" }));
+  app.use(["/api/workspaces/files/write", "/api/assets/save", "/api/localModels/importFile"], express.raw({ type: "application/octet-stream", limit: "100mb" }));
   // 安装包、技能正文、带图片的生成上下文和设置快照单独放宽。其余 JSON 收紧到 2 MB。
   const largeJsonPaths = [
     "/api/settings/save", "/api/ai/generate", "/api/singleAgent/run", "/api/agent",

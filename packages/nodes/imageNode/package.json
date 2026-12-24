@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./upscaleTiles": "./src/upscaleTiles.ts",
     "./imageInpaint": "./src/imageInpaint.ts",
     "./imagePanorama": "./src/components/imagePanorama.vue",
     "./imageLighting": "./src/components/imageLighting.vue",

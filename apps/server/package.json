@@ -16,7 +16,8 @@
     "./agent/types": "./src/agent/runtime/types.ts",
     "./singleAgent/types": "./src/utils/singleAgent/types.ts",
     "./agent/mentionSources": "./src/agent/mentionSources.ts",
-    "./i18n": "./src/lib/i18n.ts"
+    "./i18n": "./src/lib/i18n.ts",
+    "./localModels": "./src/types/localModels.ts"
   },
   "scripts": {
     "routes": "bun src/core.ts",
@@ -32,7 +33,13 @@
     "@earendil-works/pi-coding-agent": "^0.85.1",
     "@firecrawl/anydoc": "0.2.4",
     "@firecrawl/anydoc-wasm": "0.2.4",
+    "@toonflow/contracts": "workspace:*",
     "@toonflow/ffmpeg": "workspace:*",
+    "@toonflow/node-audio": "workspace:*",
+    "@toonflow/node-image": "workspace:*",
+    "@toonflow/node-shared": "workspace:*",
+    "@toonflow/node-video": "workspace:*",
+    "@toonflow/plugin-server": "workspace:*",
     "@toonflow/file": "workspace:*",
     "@toonflow/i18n": "workspace:*",
     "@toonflow/mcp": "workspace:*",

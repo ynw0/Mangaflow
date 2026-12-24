@@ -119,3 +119,5 @@ export function translate(message: string | MessageDescriptor, values?: Record<s
 export function t(strings: TemplateStringsArray, ...values: unknown[]): string {
   return translate(msg(strings, ...values));
 }
+
+export function markMessages<T>(value: T): T { return value; }

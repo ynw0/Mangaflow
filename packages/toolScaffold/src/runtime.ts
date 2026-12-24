@@ -374,6 +374,7 @@ export interface MediaContext {
   qcVideo(request: QcVideoRequest, signal?: AbortSignal): Promise<VideoQcActionResult>;
   archiveAcceptedVideo(path: string, target: string, adoption?: VideoAdoption): Promise<string>;
   getVideoQcStatus(videoPath: string): Promise<VideoQcReport>;
+  listGenerationJobs(): Promise<{ generationId: string; phase: string; live: boolean; outputDirectory?: string; files?: { path: string }[] }[]>;
   getAgentVideoQcEvidence(videoPath: string): Promise<{ evidence: AgentVideoQcEvidence; notes?: string; images: { data: string; mimeType: string }[] }>;
   submitAgentVideoQc(request: AgentVideoQcSubmission): Promise<VideoQcReport>;
   saveVideoQcRectificationPlan(request: {

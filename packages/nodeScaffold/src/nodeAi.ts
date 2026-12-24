@@ -122,6 +122,10 @@ const mediaPriceCache = mediaPriceCacheHost[mediaPriceCacheKey] ??= (() => {
   return cache;
 })();
 
+export function emptyModelHint(_kind?: string) {
+  return "暂无可用模型，请先在设置中添加模型";
+}
+
 export function invalidateNodeModels(type: "language" | "media") {
   modelCache.delete(type === "language" ? "/api/ai/models" : "/api/ai/media/models");
   if (type === "media") mediaPriceCache.prices.clear();

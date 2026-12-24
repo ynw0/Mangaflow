@@ -78,6 +78,8 @@ export function subscribeLocale(listener: (locale: Locale) => void) {
   return () => { listeners.delete(listener); };
 }
 
+export function markMessages<T>(value: T): T { return value; }
+
 export function msg(strings: TemplateStringsArray, ...values: unknown[]): MessageDescriptor {
   if (!values.length) return { id: strings[0] };
   return {

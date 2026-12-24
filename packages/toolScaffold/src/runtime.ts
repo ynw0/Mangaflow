@@ -435,7 +435,7 @@ export interface SkillContext {
 }
 
 export interface ToolFiles {
-  readFile(path: string, readOnly?: boolean): Promise<Buffer>;
+  readFile(path: string, readOnly?: boolean, options?: { signal?: AbortSignal; maxBytes?: number }): Promise<Buffer>;
   access(path: string, readOnly?: boolean): Promise<void>;
   stat(path: string, readOnly?: boolean): Promise<Stats>;
   readdir(path: string, readOnly?: boolean): Promise<string[]>;

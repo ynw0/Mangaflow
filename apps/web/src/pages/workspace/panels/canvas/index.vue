@@ -234,6 +234,29 @@ const canvasSaveError = ref("");
 const documentObservers = new Set<() => void>();
 onScopeDispose(() => { for (const release of documentObservers) release(); });
 provide("nodeDocument", nodeDocument);
+provide("nodePersistence", () => {
+  const directory = project.value?.directory;
+  const canvasPath = canvasId.value;
+  if (!directory || !canvasPath) return;
+  return {
+    directory,
+    canvasPath,
+    async save(signal?: AbortSignal) {
+      signal?.throwIfAborted();
+      if (project.value?.directory !== directory || canvasId.value !== canvasPath) throw new Error("画布已切换，无法保存节点任务");
+      let abort = () => {};
+      try {
+        const saving = flushCanvasSave();
+        await (signal ? Promise.race([saving, new Promise<never>((_resolve, reject) => {
+          abort = () => reject(signal.reason);
+          signal.addEventListener("abort", abort, { once: true });
+        })]) : saving);
+      } finally { signal?.removeEventListener("abort", abort); }
+      signal?.throwIfAborted();
+      if (project.value?.directory !== directory || canvasId.value !== canvasPath) throw new Error("画布已切换，无法确认节点任务保存结果");
+    },
+  };
+});
 provide("shotVideoName", () => ({
   projectName: project.value?.name?.trim() ?? "",
   canvasFile: canvasId.value,

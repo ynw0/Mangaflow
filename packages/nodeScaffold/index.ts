@@ -32,12 +32,14 @@ export interface NodeConfig {
   displayName: string;
   author: string;
   github: string;
+  projectKind?: string;
   configRules?: Rule[];
 }
 
 export function createNodeConfig(config: NodeConfig, configUrl: string) {
   const { name: nodeName } = config;
   const metadata = {
+    projectKind: z.string().max(96).regex(/^[a-z][a-zA-Z0-9]*$/).optional().parse(config.projectKind),
     displayName: config.displayName.trim(),
     author: config.author.trim(),
     github: config.github.trim(),

@@ -49,7 +49,16 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
   };
   const files: ToolFiles = {
     importImage: url => { requireWorkspace(); return importImage(cwd, url); },
-    readFile: async (path, readOnly = false) => readFile(await resolvePath(path, readOnly, "read")),
+    readFile: async (path, readOnly = false, options) => {
+      options?.signal?.throwIfAborted();
+      const target = await resolvePath(path, readOnly, "read");
+      const content = await readFile(target);
+      options?.signal?.throwIfAborted();
+      if (options?.maxBytes !== undefined && content.byteLength > options.maxBytes) {
+        throw new Error(`文件超过 ${options.maxBytes} 字节，未读取`);
+      }
+      return content;
+    },
     access: async (path, readOnly = false) => access(await resolvePath(path, readOnly, "read")),
     stat: async (path, readOnly = false) => stat(await resolvePath(path, readOnly, "read")),
     readdir: async (path, readOnly = false) => readdir(await resolvePath(path, readOnly, "read")),

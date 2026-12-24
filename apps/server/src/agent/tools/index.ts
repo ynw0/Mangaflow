@@ -2,6 +2,7 @@ import { builtinDirectory } from "@/utils/skills/files";
 import { t } from "@/lib/i18n";
 import { listMediaModels, generateMedia } from "@/utils/media/generation";
 import { archiveAcceptedVideo, checkRecordedVideo, getVideoQcStatus, getAgentVideoQcEvidence, submitAgentVideoQc, saveVideoQcRectificationPlan } from "@/utils/production/videoRecords";
+import { listGenerationJobs } from "@/utils/production/generationJobs";
 import { createWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { createBrowserContext } from "@/utils/browser";
 import { importImage } from "@/utils/workspace/chatImages";
@@ -106,6 +107,7 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
       qcVideo: (request, signal) => checkRecordedVideo(cwd, request.videoPath, request.checklist, signal, request.qcOverride, request.qcModelCallAllowed, request.contractRevision),
       archiveAcceptedVideo: (path, target, adoption) => archiveAcceptedVideo(cwd, path, target, adoption),
       getVideoQcStatus: videoPath => getVideoQcStatus(cwd, videoPath),
+      listGenerationJobs: () => listGenerationJobs(cwd),
       getAgentVideoQcEvidence: videoPath => getAgentVideoQcEvidence(cwd, videoPath),
       submitAgentVideoQc: request => submitAgentVideoQc(cwd, request),
       saveVideoQcRectificationPlan: request => saveVideoQcRectificationPlan(cwd, request),

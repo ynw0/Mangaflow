@@ -210,7 +210,7 @@ export async function run(
     const settings = conf.get("settings", {});
     const goalQuestionMode = goal && !child ? goalQuestionModeSchema.default("none").parse(settings.goalQuestionMode) : undefined;
     const tools: ToolDefinition[] = routeAgentMediaTools(
-      await createAgentTools(cwd, canvas, question, goalQuestionMode === "timeout" ? 60_000 : undefined),
+      await createAgentTools(cwd, canvas, question, goalQuestionMode === "timeout" ? 60_000 : undefined, { providerId, modelId, thinkingLevel }),
       prompt, Boolean(child) || !allowChatMedia,
     );
     const directVideo = tools.find(tool => tool.name === "generateVideo");

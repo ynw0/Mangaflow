@@ -3,8 +3,9 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import conf from "@/utils/conf";
 import type { QuestionAnswer, QuestionRequest } from "@toonflow/tools-scaffold/runtime";
-import { approveWorkspaceBoundary, isSystemPath, type BoundaryAction } from "@/utils/workspace/boundary";
+import { approveWorkspaceBoundary, currentBoundary, isSystemPath, type BoundaryAction } from "@/utils/workspace/boundary";
 import { isWithin } from "@/utils/workspace/files";
+import { judgeAccessLowRisk } from "@/agent/runtime/approval";
 
 export type AccessMode = "ask" | "assist" | "full";
 
@@ -52,11 +53,19 @@ export function internetRequest(toolName: string, params: unknown): { target: st
 export async function approveInternet(
   ask: ((request: QuestionRequest) => Promise<QuestionAnswer>) | undefined,
   target: string,
-  risky: boolean,
 ) {
   const mode = readAccessMode();
   if (mode === "full") return;
-  if (mode === "assist" && !risky) return;
+  // 帮我批准：互联网交给审批 Agent，未通过再询问用户。
+  if (mode === "assist") {
+    const store = currentBoundary();
+    if (!store) throw new Error("使用互联网前需要用户确认，当前无法提问");
+    const low = await judgeAccessLowRisk(
+      { kind: "internet", target, cwd: store.cwd },
+      { cwd: store.cwd, primaryModel: store.primaryModel, signal: store.signal },
+    );
+    if (low) return;
+  }
   if (!ask) throw new Error("使用互联网前需要用户确认，当前无法提问");
   const answer = await ask({
     title: "使用互联网",
@@ -122,7 +131,29 @@ export async function approveShellCommand(
   const { urls, paths, action } = shellCommandTargets(cwd, command);
   for (const path of paths) {
     if (isSystemPath(path)) throw Object.assign(new Error(`禁止操作系统目录：${path}`), { status: 403 });
+  }
+  const mode = readAccessMode();
+  if (mode === "full") return;
+  if (mode === "assist") {
+    const store = currentBoundary();
+    const low = await judgeAccessLowRisk(
+      { kind: "shell", command, cwd, paths, urls },
+      { cwd, primaryModel: store?.primaryModel, signal: store?.signal },
+    );
+    if (low) return;
+    if (!ask) throw new Error("执行命令前需要用户确认，当前无法提问");
+    const answer = await ask({
+      title: "运行命令",
+      question: `审批 Agent 认为这条命令需要确认。\n${command}`,
+      options: ["允许", "拒绝"],
+    });
+    if (answer.skipped || answer.timedOut || answer.answer.split("\n")[0] !== "允许") {
+      throw new Error("用户未授权执行该命令");
+    }
+    return;
+  }
+  for (const path of paths) {
     if (!isWithin(cwd, path)) await approveWorkspaceBoundary(action, path);
   }
-  for (const url of urls) await approveInternet(ask, url, isRiskyInternetTarget(url));
+  for (const url of urls) await approveInternet(ask, url);
 }

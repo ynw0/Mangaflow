@@ -163,7 +163,7 @@ const plugin: ToolPlugin = {
       ...tool,
       promptGuidelines: [
         ...(tool.promptGuidelines ?? []),
-        "命令是否询问由对话栏访问权限决定。请求批准时，命令涉及工作区外文件或互联网会先询问；帮我批准只询问检测到的风险操作；完全访问权限不再逐条确认。系统目录仍拒绝。用户拒绝、跳过或未回答时不要执行。",
+        "命令是否询问由对话栏访问权限决定。请求批准时，命令涉及工作区外文件或互联网会先询问；帮我批准由审批 Agent 判断，未通过再询问；完全访问权限不再逐条确认。系统目录仍拒绝。用户拒绝、跳过或未回答时不要执行。",
         "启动 ComfyUI 或其他长驻服务时设置 background 为 true，再用 processStatus、processLogs 和服务地址确认是否就绪。需要结束时调用 stopProcess。",
       ],
     }));

@@ -131,7 +131,7 @@
             <span class="advanceOption"><strong>请求批准</strong><small>编辑外部文件和使用互联网时始终询问</small></span>
           </el-option>
           <el-option value="assist" label="帮我批准">
-            <span class="advanceOption"><strong>帮我批准</strong><small>仅对检测到的风险操作请求批准</small></span>
+            <span class="advanceOption"><strong>帮我批准</strong><small>由审批 Agent 判断，未通过再询问</small></span>
           </el-option>
           <el-option value="full" label="完全访问权限">
             <span class="advanceOption"><strong>完全访问权限</strong><small>可不受限制地访问互联网和你电脑上的任何文件</small></span>

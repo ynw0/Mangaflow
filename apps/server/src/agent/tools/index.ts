@@ -19,6 +19,7 @@ import { isWithin, resolveWorkspacePath, writeWorkspaceFile, renameWorkspaceFile
 import { approveInternet, approveShellCommand, internetRequest, shellCommandText } from "@/utils/accessMode";
 import { attemptBoundary, createBoundaryGrants, recoverOutsidePath, runWithBoundary } from "@/utils/workspace/boundary";
 import type { BoundaryAction } from "@/utils/workspace/boundary";
+import type { AgentModelSelection } from "@/agent/runtime/profiles";
 import { listTools, loadTool, validateToolConfig } from "@/utils/plugins/tools";
 import { createSkillContext } from "@/agent/skills";
 import { createAssetContext } from "@/agent/assets";
@@ -142,7 +143,7 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
   };
 }
 
-export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, askUserTimeoutMs?: number): Promise<(ToolDefinition & { pluginName: string })[]> {
+export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, askUserTimeoutMs?: number, primaryModel?: AgentModelSelection): Promise<(ToolDefinition & { pluginName: string })[]> {
   const tools: (ToolDefinition & { pluginName: string })[] = [];
   const names = new Set<string>();
   const grants = createBoundaryGrants();
@@ -173,6 +174,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
           grants,
           cwd,
           signal,
+          primaryModel,
           ask: question ? request => question.ask(id, request, signal) : undefined,
         }, async () => {
           const internet = internetRequest(tool.name, params);
@@ -180,7 +182,6 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
             await approveInternet(
               question ? request => question.ask(id, request, signal) : undefined,
               internet.target,
-              internet.risky,
             );
           }
           const command = shellCommandText(tool.name, params);

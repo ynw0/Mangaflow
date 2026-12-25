@@ -37,17 +37,21 @@ const { tool, directory, toolSessionId } = defineProps<{ tool: AgentToolCall; di
 const emit = defineEmits<{ copy: [content: string] }>();
 const renderer = shallowRef<Component>();
 const rendererError = ref("");
-watch(() => [tool.name, tool.question?.callId] as const, async ([name], _previous, onCleanup) => {
+watch(() => [tool.name, tool.status, tool.question?.callId] as const, async ([name], _previous, onCleanup) => {
   let active = true;
   onCleanup(() => { active = false; });
   renderer.value = undefined;
   rendererError.value = "";
   if (name === "subAgent") return;
   try {
-    const component = await loadToolComponent(name);
+    const waitingQuestion = tool.status === "running" && !!tool.question?.callId;
+    // 终端确认等工作区提问挂在无界面工具上，等待回答时改用已有提问卡。
+    const component = waitingQuestion
+      ? (await loadToolComponent("askUser") ?? await loadToolComponent(name))
+      : await loadToolComponent(name);
     if (active) {
       renderer.value = component;
-      if (!component && tool.status === "running" && tool.question?.callId) rendererError.value = "该工具未提供可用的交互组件";
+      if (!component && waitingQuestion) rendererError.value = "该工具未提供可用的交互组件";
     }
   } catch (error) {
     if (active) rendererError.value = error instanceof Error ? error.message : String(error);

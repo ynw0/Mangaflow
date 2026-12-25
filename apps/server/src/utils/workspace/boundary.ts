@@ -1,10 +1,10 @@
-// 工作区外的文件操作：系统目录直接拒绝；其余询问用户。全自动只自动放行低风险的读取和写入。
+// 工作区外的文件操作：系统目录直接拒绝；其余按对话访问模式询问或放行。
 import { AsyncLocalStorage } from "node:async_hooks";
 import { lstat, realpath } from "@toonflow/file";
 import { dirname, parse, relative, resolve } from "node:path";
 import type { QuestionAnswer, QuestionRequest } from "@toonflow/tools-scaffold/runtime";
 import { getConfiguredModel, listAiModels } from "@/utils/ai";
-import { readProduction } from "@/utils/production/config";
+import { readAccessMode } from "@/utils/accessMode";
 import { isWithin } from "@/utils/workspace/files";
 
 export type BoundaryAction = "read" | "write" | "delete";
@@ -157,8 +157,14 @@ export async function approveWorkspaceBoundary(action: BoundaryAction, path: str
   if (!store) throw Object.assign(new Error("只能操作当前工作区内的文件"), { status: 403 });
   const key = grantKey(actual, action);
   if (store.grants.has(key)) return;
-  const auto = readProduction().imageAdvanceMode === "auto";
-  const eligible = auto && action !== "delete" && !isSensitive(actual) && !isDriveRoot(actual);
+  const mode = readAccessMode();
+  // 完全访问权限：系统目录仍拒绝，其余本机文件不再询问。
+  if (mode === "full") {
+    store.grants.add(key);
+    return;
+  }
+  // 请求批准：外部文件一律询问。帮我批准：只对已有风险判断未通过的操作询问。
+  const eligible = mode === "assist" && action !== "delete" && !isSensitive(actual) && !isDriveRoot(actual);
   const low = eligible && await judgeLowRisk(action, actual, store.signal);
   if (!low) {
     if (!store.ask) throw Object.assign(new Error("只能操作当前工作区内的文件"), { status: 403 });

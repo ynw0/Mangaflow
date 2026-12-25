@@ -6,6 +6,7 @@ import * as providerDebug from "@/utils/media/debug";
 import * as mediaGeneration from "@/utils/media/generation";
 import * as mediaProvider from "@/utils/media/provider";
 import * as mediaBilling from "@/utils/media/billing";
+import { processWorkspaceMedia } from "@/utils/media/processing";
 import * as ffmpeg from "@/utils/ffmpeg";
 import * as localModels from "@/utils/localModel";
 import * as localModelInference from "@/utils/localModel/inference";
@@ -46,6 +47,7 @@ export default {
   mediaGeneration,
   mediaProvider,
   mediaBilling,
+  processWorkspaceMedia,
   ffmpeg,
   localModels,
   localModelInference,

@@ -29,7 +29,8 @@
     "./useMediaToolAttachment": "./src/useMediaToolAttachment.ts",
     "./mediaToolMenu": "./src/components/mediaToolMenu.vue",
     "./mediaToolDialog": "./src/components/mediaToolDialog.vue",
-    "./mediaNodePreview": "./src/components/mediaNodePreview.vue"
+    "./mediaNodePreview": "./src/components/mediaNodePreview.vue",
+    "./useAudioTranscription": "./src/useAudioTranscription.ts"
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit"

@@ -14,7 +14,7 @@
       <el-button :icon="IconLayersSubtract" text :disabled="!outputFile || generating || deleting || uploading || actions?.processing" @click.stop="actions?.open('separate')">分离音视频</el-button>
       <el-button :icon="IconScissors" text :disabled="!outputFile || generating || deleting || uploading || actions?.processing" @click.stop="actions?.open('trim')">截取片段</el-button>
       <el-button :icon="IconMovie" text :loading="actions?.creatingAnalysis" :disabled="!outputFile || generating || deleting || uploading || actions?.processing || actions?.creatingAnalysis" @click.stop="actions?.createFrameAnalysis()">逐帧拉片</el-button>
-      <videoRepairTools :file="outputFile" :src="previewUrl" :disabled="!outputFile || generating || deleting || uploading || actions?.processing" />
+      <mediaToolMenu ref="toolMenu" :tools="actions?.tools ?? []" :source="outputFile" sourceKind="video" :disabled="generating || deleting || uploading || actions?.processing || actions?.creatingAnalysis || player?.capturing" @select="actions?.openTool($event)" />
       <el-button :icon="IconInfoCircle" text :disabled="!generationLogPath" title="生成信息" aria-label="生成信息" @click.stop="generationInfoVisible = true">生成信息</el-button>
       <revealFileButton text :path="outputFile?.url" :getWorkspace="files.getWorkspaceFiles" :disabled="deleting || uploading">打开所在文件夹</revealFileButton>
       <mediaHistory mediaType="video" :current="outputFile" :disabled="generating || deleting || uploading" @select="outputs.video = { dataType: 'VIDEO', value: $event }" />
@@ -207,7 +207,7 @@ import { useNodeReferences } from "@toonflow/node-shared/useNodeReferences";
 import promptInput from "@toonflow/node-shared/promptInput";
 import videoPlayer from "@toonflow/node-video/videoPlayer";
 import videoActions from "@toonflow/node-video/videoActions";
-import videoRepairTools from "@toonflow/node-video/videoRepairTools";
+import mediaToolMenu from "@toonflow/node-shared/mediaToolMenu";
 import generationInfo from "./components/generationInfo.vue";
 import { getGenerationLogPath } from "./generationLog";
 import referenceItem from "@toonflow/node-shared/referenceItem";
@@ -347,6 +347,7 @@ let disposed = false;
 const deleting = ref(false);
 const player = ref<InstanceType<typeof videoPlayer>>();
 const actions = ref<InstanceType<typeof videoActions>>();
+const toolMenu = ref<InstanceType<typeof mediaToolMenu>>();
 const videoWidth = ref(0);
 let generationController: AbortController | undefined;
 const generationState = useNodeGeneration(outputs, () => { void requestStop().catch(error => showNodeError(error, "取消视频失败")); });

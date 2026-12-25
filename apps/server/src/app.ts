@@ -116,6 +116,8 @@ export async function createApp({
     "/api/desktop/clipboard/write", "/api/production/workflows/upload",
   ];
   app.use(largeJsonPaths, express.json({ limit: "40mb" }));
+  // 插件推理请求携带 Base64 张量，上限与 localModelTensorBytes 的 64 MiB 对齐。
+  app.use("/api/localModels/run", express.json({ limit: "90mb" }));
   app.use(express.json({ limit: "2mb" }));
   app.use(express.urlencoded({ extended: true, limit: "2mb" }));
   app.use("/api/desktop", desktopRequest);

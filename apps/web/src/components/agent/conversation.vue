@@ -126,6 +126,17 @@
             <span class="advanceOption"><strong>目标</strong><small>一直做到完，中途不问</small></span>
           </el-option>
         </el-select>
+        <el-select v-model="accessMode" class="accessMode" aria-label="访问权限" :disabled="disabled" placement="top-start" popperClass="advanceModePopper">
+          <el-option value="ask" label="请求批准">
+            <span class="advanceOption"><strong>请求批准</strong><small>编辑外部文件和使用互联网时始终询问</small></span>
+          </el-option>
+          <el-option value="assist" label="帮我批准">
+            <span class="advanceOption"><strong>帮我批准</strong><small>仅对检测到的风险操作请求批准</small></span>
+          </el-option>
+          <el-option value="full" label="完全访问权限">
+            <span class="advanceOption"><strong>完全访问权限</strong><small>可不受限制地访问互联网和你电脑上的任何文件</small></span>
+          </el-option>
+        </el-select>
         <input ref="attachmentInput" type="file" :accept="attachmentAccept" multiple hidden :disabled="composerLocked" @change="selectAttachments" />
         <el-button text circle :disabled="composerLocked" aria-label="添加附件" title="添加附件" @click="attachmentInput?.click()"><icon-paperclip :size="16" /></el-button>
         <mentionMenu ref="mentionMenuRef" :directory="directory" :active="active" :disabled="composerLocked || !directory" :query="mentionQuery" :editor="senderElement" :currentCanvasId="createCanvasContext?.()?.id" @open="captureMentionPosition" @select="insertMentions" @dismiss="mentionQuery = undefined" />
@@ -424,6 +435,14 @@ const composerDrive = computed({
         return { goalMode: false, production: { ...production, imageAdvanceMode: value } };
       });
     void save.catch(error => ElMessage.error(error instanceof Error ? error.message : "保存推进方式失败"));
+  },
+});
+const accessMode = computed({
+  get(): "ask" | "assist" | "full" {
+    return settings.value.accessMode === "assist" || settings.value.accessMode === "full" ? settings.value.accessMode : "ask";
+  },
+  set(value: "ask" | "assist" | "full") {
+    void saveSettings(() => ({ accessMode: value })).catch(error => ElMessage.error(error instanceof Error ? error.message : "保存访问权限失败"));
   },
 });
 function composerPlaceholder() {
@@ -1529,7 +1548,8 @@ watch(() => !props.initialSession?.parentFile && !!workspaceStore.pendingAgentMe
         overflow: hidden;
       }
 
-      .advanceMode {
+      .advanceMode,
+      .accessMode {
         flex: 0 0 auto;
         width: 78px;
         max-width: 78px;
@@ -1552,6 +1572,12 @@ watch(() => !props.initialSession?.parentFile && !!workspaceStore.pendingAgentMe
           text-overflow: ellipsis;
           white-space: nowrap;
         }
+      }
+
+      .accessMode {
+        width: 118px;
+        max-width: 118px;
+        --el-select-width: 118px;
       }
 
       .contextButton {

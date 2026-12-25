@@ -10,9 +10,12 @@
     :fullscreenVisible="false"
     style="width: 360px">
     <template #topActions>
+      <el-button :icon="IconTextRecognition" :loading="transcribing" :disabled="busy || !outputFile" text title="语音转文字" aria-label="语音转文字" @click.stop="transcribe">语音转文字</el-button>
+      <el-button v-if="transcribing" :icon="IconPlayerStopFilled" text title="取消转文字" aria-label="取消转文字" @click.stop="cancelTranscription">取消</el-button>
       <el-button :icon="IconScissors" :disabled="busy || !previewUrl" text title="截取音频" aria-label="截取音频" @click.stop="actions?.open('clip')">截取</el-button>
       <el-button :icon="IconGauge" :disabled="busy || !previewUrl" text title="音频变速" aria-label="音频变速" @click.stop="actions?.open('speed')">变速</el-button>
       <el-button :icon="IconTransfer" :loading="uploading" :disabled="busy" text title="替换音频" aria-label="替换音频" @click.stop="fileInput?.click()">替换音频</el-button>
+      <mediaToolMenu ref="toolMenu" :tools="actions?.audioSourceTools ?? []" :source="outputFile" sourceKind="audio" :disabled="busy" @select="actions?.openTool($event)" />
       <input ref="fileInput" type="file" accept="audio/*" hidden aria-label="选择替换音频" :disabled="busy" @change="replaceOutput" />
     </template>
     <div v-loading="generating || uploading" class="audioContent nopan" :aria-busy="generating || uploading">
@@ -56,13 +59,13 @@
       </el-card>
     </template>
   </nodeSkeleton>
-  <audioActions ref="actions" :file="outputFile" :src="previewUrl" :target="speedTarget" :disabled="generating || deleting || uploading" @pause="player?.pause()" />
+  <audioActions ref="actions" v-model:pcmOptions="pcmOptions" :file="outputFile" :src="previewUrl" :target="speedTarget" :disabled="generating || deleting || uploading || transcribing" @pause="player?.pause()" />
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref, watch } from "vue";
 import { ElButton, ElCard, ElLoading, ElOption, ElOptionGroup, ElSelect } from "element-plus";
-import { IconArrowUp, IconGauge, IconMusicBolt, IconPlayerStop, IconScissors, IconTransfer } from "@tabler/icons-vue";
+import { IconArrowUp, IconGauge, IconMusicBolt, IconPlayerStop, IconPlayerStopFilled, IconScissors, IconTextRecognition, IconTransfer } from "@tabler/icons-vue";
 import { getTargetValues, isTypeCompatible, nodeSkeleton, nodeTools, useNode, z, type NodeAudioRequest, type NodeHandle, type NodeInputValue, type NodeMediaModel } from "@toonflow/nodes-scaffold/runtime";
 import { groupNodeModels } from "@toonflow/node-shared/groupNodeModels";
 import { showNodeError } from "@toonflow/node-shared/showNodeError";
@@ -70,6 +73,9 @@ import { useNodeGeneration } from "@toonflow/node-shared/useNodeGeneration";
 import { useNodeReferences } from "@toonflow/node-shared/useNodeReferences";
 import audioPlayer from "@toonflow/node-audio/audioPlayer";
 import audioActions from "@toonflow/node-audio/audioActions";
+import mediaToolMenu from "@toonflow/node-shared/mediaToolMenu";
+import { useAudioTranscription } from "@toonflow/node-shared/useAudioTranscription";
+import type { PcmOptions } from "@toonflow/node-shared/pcmPreview";
 import promptInput from "@toonflow/node-shared/promptInput";
 import referenceItem from "@toonflow/node-shared/referenceItem";
 import mediaPrice from "@toonflow/node-shared/mediaPrice";
@@ -110,7 +116,7 @@ let modelsRequest: Promise<void> | undefined;
 let modelsRefreshPending = false;
 const generationState = useNodeGeneration(outputs, () => generationController?.abort());
 const { generating } = generationState;
-const busy = computed(() => generating.value || uploading.value || deleting.value || !!actions.value?.processing);
+const busy = computed(() => generating.value || uploading.value || deleting.value || transcribing.value || !!actions.value?.processing);
 watch(busy, value => { if (!value && modelsRefreshPending) void refreshProviderModels(); });
 const selectedModel = computed(() => models.value.find(item => JSON.stringify([item.providerId, item.modelId]) === data.value.model));
 const modelGroups = computed(() => groupNodeModels(models.value));
@@ -133,6 +139,9 @@ const generationInput = computed<Omit<NodeAudioRequest, "directory"> | undefined
 });
 const outputFile = computed(() => outputs.value.audio?.dataType === "AUDIO" ? outputs.value.audio.value : undefined);
 const previewUrl = files.useFileUrl(outputFile, error => showNodeError(error, "音频读取失败"));
+const toolMenu = ref<InstanceType<typeof mediaToolMenu>>();
+const pcmOptions = ref<Partial<PcmOptions>>({});
+const { processing: transcribing, transcribe, cancel: cancelTranscription, cancelAndWait: cancelTranscriptionAndWait } = useAudioTranscription(outputFile);
 
 function referencesAllowed(values: NodeInputValue[]) {
   return values.filter(item => isTypeCompatible(item.dataType, ["IMAGE", "AUDIO"])).length <= 1;
@@ -249,7 +258,7 @@ nodeEvent.on("delete", async () => {
   deleting.value = true;
   generationController?.abort();
   try {
-    await Promise.all([generation, actions.value?.cancelAndWait()]);
+    await Promise.all([generation, actions.value?.cancelAndWait(), cancelTranscriptionAndWait()]);
     await files.removeNodeFiles();
   } finally {
     deleting.value = false;

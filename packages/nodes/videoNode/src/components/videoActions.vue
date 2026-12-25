@@ -75,6 +75,7 @@
       </div>
     </div>
   </el-dialog>
+  <mediaToolDialog ref="toolDialog" :file="file" :src="src" :disabled="disabled || processing || creatingAnalysis" :run="runVideoTool" />
 </template>
 
 <script setup lang="ts">
@@ -84,11 +85,16 @@ import { ElButton, ElDialog, ElMessage, ElProgress } from "element-plus";
 import { useNodeFiles, useNodeFfmpeg, useNodeEvent, type WorkspaceFiles, type NodeMediaValue } from "@toonflow/nodes-scaffold/runtime";
 import { showNodeError } from "@toonflow/node-shared/showNodeError";
 import { processVideo } from "../videoProcessing";
+import mediaToolDialog from "@toonflow/node-shared/mediaToolDialog";
+import type { MediaToolSelection } from "@toonflow/node-shared/mediaTools";
+import { videoTools, runVideoTool } from "../videoTools";
 
 const props = defineProps<{ file?: NodeMediaValue; src: string; disabled?: boolean }>();
 const { node } = useNode();
 const { addNodes, addEdges, removeNodes, findNode, getNodes, nodeTypes, removeSelectedElements, addSelectedNodes, nodesSelectionActive, fitView, setCenter } = useVueFlow();
 const creatingAnalysis = ref(false);
+const toolDialog = ref<InstanceType<typeof mediaToolDialog>>();
+const toolProcessing = computed(() => processing.value || !!toolDialog.value?.busy);
 const files = useNodeFiles();
 const loadFfmpeg = useNodeFfmpeg();
 const nodeEvent = useNodeEvent();
@@ -202,7 +208,13 @@ async function createFrameAnalysis() {
   }
 }
 
-defineExpose({ open, processing, createFrameAnalysis, creatingAnalysis });
+function openTool(choice: MediaToolSelection) {
+  if (toolProcessing.value || creatingAnalysis.value || props.disabled || !props.file) return;
+  visible.value = false;
+  toolDialog.value?.open(choice);
+}
+
+defineExpose({ open, processing: toolProcessing, createFrameAnalysis, creatingAnalysis, tools: videoTools, openTool, toolDialog });
 
 function readDuration(event: Event) {
   const value = (event.currentTarget as HTMLVideoElement).duration;

@@ -12,7 +12,7 @@
       <el-button :icon="IconLayersSubtract" text :disabled="!outputFile || uploading || exporting || actions?.processing" @click.stop="actions?.open('separate')">分离音视频</el-button>
       <el-button :icon="IconScissors" text :disabled="!outputFile || uploading || exporting || actions?.processing" @click.stop="actions?.open('trim')">截取片段</el-button>
       <el-button :icon="IconMovie" text :loading="actions?.creatingAnalysis" :disabled="!outputFile || uploading || exporting || actions?.processing || actions?.creatingAnalysis" @click.stop="actions?.createFrameAnalysis()">逐帧拉片</el-button>
-      <videoRepairTools :file="outputFile" :src="previewUrl" :disabled="!outputFile || uploading || exporting || actions?.processing" />
+      <mediaToolMenu ref="toolMenu" :tools="actions?.tools ?? []" :source="outputFile" sourceKind="video" :disabled="uploading || exporting || actions?.processing || actions?.creatingAnalysis || player?.capturing" @select="actions?.openTool($event)" />
       <el-button
         :icon="IconTransfer"
         :loading="uploading"
@@ -68,7 +68,7 @@ import { ElButton, ElMessage, ElProgress, ElDropdown, ElDropdownMenu, ElDropdown
 import { nodeSkeleton, nodeTools, useNode, z, type NodeHandle } from "@toonflow/nodes-scaffold/runtime";
 import videoPlayer from "./components/videoPlayer.vue";
 import videoActions from "./components/videoActions.vue";
-import videoRepairTools from "./components/videoRepairTools.vue";
+import mediaToolMenu from "@toonflow/node-shared/mediaToolMenu";
 
 defineOptions({
   inheritAttrs: false,
@@ -82,6 +82,7 @@ const fileInput = ref<HTMLInputElement>();
 const uploading = ref(false);
 const player = ref<InstanceType<typeof videoPlayer>>();
 const actions = ref<InstanceType<typeof videoActions>>();
+const toolMenu = ref<InstanceType<typeof mediaToolMenu>>();
 const exportProgress = computed(() => (node.data as typeof node.data & { exportProgress?: number }).exportProgress);
 const exporting = computed(() => typeof exportProgress.value === "number");
 const videoWidth = ref(0);

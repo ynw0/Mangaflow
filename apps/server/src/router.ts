@@ -165,7 +165,8 @@ import route162 from "./routes/workspaces/files/rename";
 import route163 from "./routes/workspaces/files/reveal";
 import route164 from "./routes/workspaces/files/write";
 import route165 from "./routes/workspaces/list";
-import route166 from "./routes/workspaces/selectDirectory";
+import route166 from "./routes/workspaces/processMedia";
+import route167 from "./routes/workspaces/selectDirectory";
 
 export default (app: Express) => {
   app.use("/api/agent", route1);
@@ -333,5 +334,6 @@ export default (app: Express) => {
   app.use("/api/workspaces/files/reveal", route163);
   app.use("/api/workspaces/files/write", route164);
   app.use("/api/workspaces/list", route165);
-  app.use("/api/workspaces/selectDirectory", route166);
+  app.use("/api/workspaces/processMedia", route166);
+  app.use("/api/workspaces/selectDirectory", route167);
 }

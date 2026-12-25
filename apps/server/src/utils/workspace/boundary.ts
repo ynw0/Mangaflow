@@ -3,9 +3,10 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { lstat, realpath } from "@toonflow/file";
 import { dirname, parse, relative, resolve } from "node:path";
 import type { QuestionAnswer, QuestionRequest } from "@toonflow/tools-scaffold/runtime";
-import { getConfiguredModel, listAiModels } from "@/utils/ai";
 import { readAccessMode } from "@/utils/accessMode";
 import { isWithin } from "@/utils/workspace/files";
+import { judgeAccessLowRisk } from "@/agent/runtime/approval";
+import type { AgentModelSelection } from "@/agent/runtime/profiles";
 
 export type BoundaryAction = "read" | "write" | "delete";
 
@@ -14,7 +15,12 @@ type BoundaryStore = {
   cwd: string;
   ask?: (request: QuestionRequest) => Promise<QuestionAnswer>;
   signal?: AbortSignal;
+  primaryModel?: AgentModelSelection;
 };
+
+export function currentBoundary() {
+  return storage.getStore();
+}
 
 const storage = new AsyncLocalStorage<BoundaryStore>();
 
@@ -59,11 +65,6 @@ function isDriveRoot(path: string) {
 export function isSystemPath(path: string) {
   const actual = resolve(path);
   return systemRoots(actual).some(root => samePath(actual, root) || isWithin(root, actual) || isWithin(actual, root));
-}
-
-function isSensitive(path: string) {
-  const parts = resolve(path).split(/[\\/]/).map(part => part.toLowerCase());
-  return parts.some(part => ["appdata", ".ssh", ".aws", ".gnupg", "credentials", "ntuser.dat", "cookies"].includes(part));
 }
 
 function forbidden(action: BoundaryAction, path: string) {
@@ -111,42 +112,6 @@ async function locateActual(absolute: string) {
   return resolve(base, relative(parent, target));
 }
 
-async function judgeLowRisk(action: BoundaryAction, path: string, signal?: AbortSignal) {
-  const model = listAiModels().find(item => item.protocol === "openai-completions");
-  if (!model) return false;
-  try {
-    const configured = getConfiguredModel(model.providerId, model.modelId);
-    const timeout = AbortSignal.timeout(20_000);
-    const response = await fetch(`${configured.baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${configured.provider.apiKey}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        model: configured.model.id,
-        temperature: 0,
-        max_tokens: 8,
-        messages: [
-          {
-            role: "system",
-            content: "只判断这一次文件操作是否低风险。只输出 low 或 high。low 只用于读取或写入用户自己的普通媒体、图片或文档。删除、覆盖目录、凭据、密钥、系统目录、程序目录一律 high。",
-          },
-          { role: "user", content: `${action} ${path}` },
-        ],
-      }),
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    });
-    if (!response.ok) return false;
-    const body = await response.json() as { choices?: { message?: { content?: string } }[] };
-    const word = String(body.choices?.[0]?.message?.content ?? "").trim().split(/\s+/)[0]?.replace(/[^a-z]/gi, "").toLowerCase();
-    return word === "low";
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    return false;
-  }
-}
-
 /** 已授权则返回；否则拒绝、自动放行，或向当前对话提问。 */
 export async function approveWorkspaceBoundary(action: BoundaryAction, path: string) {
   const actual = resolve(path);
@@ -163,9 +128,11 @@ export async function approveWorkspaceBoundary(action: BoundaryAction, path: str
     store.grants.add(key);
     return;
   }
-  // 请求批准：外部文件一律询问。帮我批准：只对已有风险判断未通过的操作询问。
-  const eligible = mode === "assist" && action !== "delete" && !isSensitive(actual) && !isDriveRoot(actual);
-  const low = eligible && await judgeLowRisk(action, actual, store.signal);
+  // 请求批准：外部文件一律询问。帮我批准：交给审批 Agent，未通过再询问。
+  const low = mode === "assist" && await judgeAccessLowRisk(
+    { kind: "file", action, path: actual, cwd: store.cwd },
+    { cwd: store.cwd, primaryModel: store.primaryModel, signal: store.signal },
+  );
   if (!low) {
     if (!store.ask) throw Object.assign(new Error("只能操作当前工作区内的文件"), { status: 403 });
     const label = action === "read" ? "读取" : action === "write" ? "写入" : "删除";

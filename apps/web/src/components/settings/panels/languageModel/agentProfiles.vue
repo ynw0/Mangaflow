@@ -56,7 +56,7 @@
         </div>
       </div>
     </section>
-    <p class="footerTip">提示：普通委派与编剧、角色、场景、道具资源 Agent 使用各自配置；本地团队使用团队配置。云端 A2A 团队由远端自行管理模型。</p>
+    <p class="footerTip">提示：普通委派与编剧、角色、场景、道具资源 Agent 使用各自配置；本地团队使用团队配置。审批 Agent 和 ComfyUI 故障分析默认跟随主 Agent。云端 A2A 团队由远端自行管理模型。</p>
   </div>
 </template>
 
@@ -73,6 +73,7 @@ const roles = [
   { id: "prop", title: "道具 Agent", icon: "道", description: "道具外形、材质与状态" },
   { id: "team", title: "本地团队 Agent", icon: "团", description: "本地 Team 的成员协作任务" },
   { id: "comfyDiagnosis", title: "ComfyUI 故障分析", icon: "诊", description: "读取任务错误与原实例证据，分析根因" },
+  { id: "approval", title: "审批 Agent", icon: "审", description: "帮我批准时判断文件、互联网和终端命令是否可以自动允许" },
 ] as const;
 type Role = (typeof roles)[number]["id"];
 type Profile = { modelKey?: string; thinkingLevel?: string };
@@ -141,7 +142,7 @@ function changeThinking(role: Role, level: string) {
 .profileCard { display: flex; flex-direction: column; min-width: 0; gap: 14px; padding: 16px; border: 1px solid var(--el-border-color-light); border-radius: 14px; background: var(--el-bg-color-overlay); }
 .roleTitle { display: flex; align-items: center; gap: 10px; min-height: 38px;
   .roleIcon { display: flex; flex: 0 0 35px; align-items: center; justify-content: center; height: 35px; border-radius: 10px; background: var(--el-fill-color); color: var(--el-text-color-primary); font-weight: 650; font-size: 13px;
-    &.comfyDiagnosis { background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
+    &.comfyDiagnosis, &.approval { background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
   }
   strong { font-size: 13px; }
   p { margin: 3px 0 0; color: var(--el-text-color-secondary); font-size: 11px; line-height: 1.45; }

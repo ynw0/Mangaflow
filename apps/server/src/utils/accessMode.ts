@@ -1,6 +1,10 @@
 // 对话访问模式：按用户选择决定外部文件和互联网是否先询问。
+import { homedir } from "node:os";
+import { resolve } from "node:path";
 import conf from "@/utils/conf";
 import type { QuestionAnswer, QuestionRequest } from "@toonflow/tools-scaffold/runtime";
+import { approveWorkspaceBoundary, isSystemPath, type BoundaryAction } from "@/utils/workspace/boundary";
+import { isWithin } from "@/utils/workspace/files";
 
 export type AccessMode = "ask" | "assist" | "full";
 
@@ -62,4 +66,63 @@ export async function approveInternet(
   if (answer.skipped || answer.timedOut || answer.answer.split("\n")[0] !== "允许") {
     throw new Error("用户未授权使用互联网");
   }
+}
+
+function expandHome(path: string) {
+  if (path === "~") return homedir();
+  if (path.startsWith("~/") || path.startsWith("~\\")) return resolve(homedir(), path.slice(2));
+  return path;
+}
+
+function gitBashPath(path: string) {
+  const match = path.match(/^\/([A-Za-z])\/(.*)$/);
+  if (process.platform === "win32" && match) return `${match[1].toUpperCase()}:\\${match[2].replace(/\//g, "\\")}`;
+  return path;
+}
+
+function looksLikePath(value: string) {
+  return /^(?:[A-Za-z]:[\\/]|\\\\|\/|~|\.\.[\\/])/.test(value) || value.includes("\\") || value.includes("/");
+}
+
+function shellAction(command: string): BoundaryAction {
+  if (/\b(rm|rmdir|del|erase|Remove-Item|rd|unlink)\b/i.test(command)) return "delete";
+  if (/(^|[\s])>>?|\b(tee|Set-Content|Add-Content|Out-File|New-Item|Move-Item|Copy-Item|mv|cp|copy|move|ren|Rename-Item)\b/i.test(command)) return "write";
+  return "read";
+}
+
+/** 从命令文本里取出能直接看见的路径和网址。ACT: 变量拼接、编码后的路径看不见，上限是只处理明文。 */
+export function shellCommandTargets(cwd: string, command: string) {
+  const urls = [...command.matchAll(/\b(?:https?|file):\/\/[^\s"'<>]+/gi)].map(match => match[0]);
+  const raw = new Set<string>();
+  for (const match of command.matchAll(/"([^"]+)"|'([^']+)'/g)) {
+    const value = match[1] ?? match[2] ?? "";
+    if (looksLikePath(value) && !/^(?:https?|file):\/\//i.test(value)) raw.add(value);
+  }
+  for (const match of command.matchAll(/(?:^|[\s"'=])((?:[A-Za-z]:[\\/]|\\\\|~(?:[\\/]|$)|\/|\.\.[\\/])[^\s"']*)/g)) {
+    const value = match[1] ?? "";
+    if (value && !/^(?:https?|file):\/\//i.test(value)) raw.add(value);
+  }
+  const action = shellAction(command);
+  const paths = [...raw].map(value => resolve(cwd, gitBashPath(expandHome(value))));
+  return { urls, paths, action };
+}
+
+export function shellCommandText(toolName: string, params: unknown) {
+  if (toolName !== "bash" && toolName !== "powershell") return;
+  const record = params && typeof params === "object" ? params as Record<string, unknown> : {};
+  return typeof record.command === "string" ? record.command : "";
+}
+
+/** 终端命令按访问模式处理外部文件和互联网；系统目录直接拒绝。 */
+export async function approveShellCommand(
+  ask: ((request: QuestionRequest) => Promise<QuestionAnswer>) | undefined,
+  cwd: string,
+  command: string,
+) {
+  const { urls, paths, action } = shellCommandTargets(cwd, command);
+  for (const path of paths) {
+    if (isSystemPath(path)) throw Object.assign(new Error(`禁止操作系统目录：${path}`), { status: 403 });
+    if (!isWithin(cwd, path)) await approveWorkspaceBoundary(action, path);
+  }
+  for (const url of urls) await approveInternet(ask, url, isRiskyInternetTarget(url));
 }

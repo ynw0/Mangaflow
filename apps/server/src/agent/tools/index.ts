@@ -16,7 +16,7 @@ import {
 import type { CanvasContext, QuestionContext, ToolContext, ToolFiles } from "@toonflow/tools-scaffold/runtime";
 import conf from "@/utils/conf";
 import { isWithin, resolveWorkspacePath, writeWorkspaceFile, renameWorkspaceFile, lockWorkspaceFiles, protectWorkspaceRoot } from "@/utils/workspace/files";
-import { approveInternet, internetRequest } from "@/utils/accessMode";
+import { approveInternet, approveShellCommand, internetRequest, shellCommandText } from "@/utils/accessMode";
 import { attemptBoundary, createBoundaryGrants, recoverOutsidePath, runWithBoundary } from "@/utils/workspace/boundary";
 import type { BoundaryAction } from "@/utils/workspace/boundary";
 import { listTools, loadTool, validateToolConfig } from "@/utils/plugins/tools";
@@ -181,6 +181,14 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
               question ? request => question.ask(id, request, signal) : undefined,
               internet.target,
               internet.risky,
+            );
+          }
+          const command = shellCommandText(tool.name, params);
+          if (command !== undefined) {
+            await approveShellCommand(
+              question ? request => question.ask(id, request, signal) : undefined,
+              cwd,
+              command,
             );
           }
           return attemptBoundary(() => execute(id, params, signal, onUpdate, ctx));

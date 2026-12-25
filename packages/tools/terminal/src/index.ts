@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { access } from "@toonflow/file";
 import { z } from "zod";
-import type { QuestionContext, ToolDefinition, ToolPlugin } from "@toonflow/tools-scaffold/runtime";
+import type { ToolDefinition, ToolPlugin } from "@toonflow/tools-scaffold/runtime";
 import {
   getBackgroundProcess,
   listBackgroundProcesses,
@@ -53,27 +53,6 @@ async function resolvePowerShell() {
   return "powershell.exe";
 }
 
-async function confirmAction(
-  question: QuestionContext | undefined,
-  autoRun: boolean,
-  toolCallId: string,
-  title: string,
-  text: string,
-  allowLabel: string,
-  signal?: AbortSignal,
-) {
-  if (autoRun) return;
-  if (!question) throw new Error("当前无法询问是否执行该操作。请在终端工具配置中开启自动执行，或在可提问的对话中重试");
-  const result = await question.ask(toolCallId, {
-    title,
-    question: text,
-    options: [allowLabel, "拒绝"],
-  }, signal);
-  if (result.skipped || result.timedOut || result.answer !== allowLabel) {
-    throw new Error("用户未授权该操作");
-  }
-}
-
 async function startBackground(shell: ShellKind, command: string, cwd: string) {
   const executable = shell === "bash" ? await resolveBash() : await resolvePowerShell();
   const args = shell === "bash"
@@ -98,8 +77,6 @@ function wrapShellTool(
   tool: ToolDefinition<any, any, any>,
   shell: ShellKind,
   cwd: string,
-  autoRun: boolean,
-  question: QuestionContext | undefined,
 ): ToolDefinition {
   const execute = tool.execute;
   return {
@@ -109,16 +86,6 @@ function wrapShellTool(
     async execute(id, params, signal, onUpdate, ctx) {
       signal?.throwIfAborted();
       const request = commandSchema.parse(params);
-      await confirmAction(
-        question,
-        autoRun,
-        id,
-        "运行命令",
-        `是否允许用 ${shell} ${request.background ? "在后台" : ""}执行以下命令？\n${request.command}`,
-        "允许执行",
-        signal,
-      );
-      signal?.throwIfAborted();
       if (request.background) {
         const started = await startBackground(shell, request.command, cwd);
         return {
@@ -131,7 +98,7 @@ function wrapShellTool(
   };
 }
 
-function processTools(autoRun: boolean, question: QuestionContext | undefined): ToolDefinition[] {
+function processTools(): ToolDefinition[] {
   return [
     {
       name: "listProcesses",
@@ -170,20 +137,10 @@ function processTools(autoRun: boolean, question: QuestionContext | undefined): 
       description: "停止本工具启动的后台进程及其子进程。只能停止本工具登记过的 pid。",
       parameters: z.toJSONSchema(pidSchema, { io: "input", target: "draft-07" }),
       executionMode: "sequential",
-      async execute(id, params, signal) {
+      async execute(_id, params, signal) {
         signal?.throwIfAborted();
         const { pid } = pidSchema.parse(params);
-        const current = getBackgroundProcess(pid);
-        await confirmAction(
-          question,
-          autoRun,
-          id,
-          "停止后台进程",
-          `是否停止后台进程 ${pid}？\n${current.command}`,
-          "允许停止",
-          signal,
-        );
-        signal?.throwIfAborted();
+        getBackgroundProcess(pid);
         const stopped = await stopBackgroundProcess(pid);
         return { content: [{ type: "text", text: JSON.stringify(stopped) }], details: stopped };
       },
@@ -193,22 +150,20 @@ function processTools(autoRun: boolean, question: QuestionContext | undefined): 
 
 const plugin: ToolPlugin = {
   validateConfig: config => configSchema.parse(config),
-  createTools({ cwd, config, question, sdk }) {
-    const { autoRun } = configSchema.parse(config);
+  createTools({ cwd, config, sdk }) {
+    configSchema.parse(config);
     const tools: ToolDefinition[] = [
-      wrapShellTool(sdk.createBashToolDefinition(cwd) as ToolDefinition<any, any, any>, "bash", cwd, autoRun, question),
+      wrapShellTool(sdk.createBashToolDefinition(cwd) as ToolDefinition<any, any, any>, "bash", cwd),
     ];
     if (process.platform === "win32") {
-      tools.push(wrapShellTool(sdk.createPowerShellToolDefinition(cwd) as ToolDefinition<any, any, any>, "powershell", cwd, autoRun, question));
+      tools.push(wrapShellTool(sdk.createPowerShellToolDefinition(cwd) as ToolDefinition<any, any, any>, "powershell", cwd));
     }
-    tools.push(...processTools(autoRun, question));
+    tools.push(...processTools());
     return tools.map(tool => ({
       ...tool,
       promptGuidelines: [
         ...(tool.promptGuidelines ?? []),
-        autoRun
-          ? "当前已开启自动执行，调用命令工具后会直接运行。"
-          : "当前每条命令和停止后台进程都要先得到用户明确允许；用户拒绝、跳过或未回答时不要执行。",
+        "命令是否询问由对话栏访问权限决定。请求批准时，命令涉及工作区外文件或互联网会先询问；帮我批准只询问检测到的风险操作；完全访问权限不再逐条确认。系统目录仍拒绝。用户拒绝、跳过或未回答时不要执行。",
         "启动 ComfyUI 或其他长驻服务时设置 background 为 true，再用 processStatus、processLogs 和服务地址确认是否就绪。需要结束时调用 stopProcess。",
       ],
     }));
